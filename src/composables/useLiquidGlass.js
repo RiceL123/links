@@ -381,7 +381,7 @@ function draw(moving) {
     gl.uniform1f(loc.uMaxDisp, (o.maxDisplacement ?? 2.5) * bezel)
     gl.uniform1f(loc.uDisp, o.dispersion ?? 0.08)
     gl.uniform1f(loc.uOpacity, op)
-    gl.uniform3f(loc.uLook, o.saturation ?? 1.9, o.brightness ?? 1.06, o.specular ?? 0.35)
+    gl.uniform3f(loc.uLook, o.saturation ?? 1.4, o.brightness ?? 1.06, o.specular ?? 0.35)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
   staleAll = false
@@ -438,7 +438,7 @@ export function attachGlassCanvas(el) {
  *   thickness = 2.6   slab thickness, × bezel (the reference: 50 px on a 19 px bezel)
  *   ior = 3           refractive index (exaggerated so the bend reads at UI sizes)
  *   maxDisplacement = 2.5   clamp on the bend, × bezel
- *   dispersion = 0.08, saturation = 1.9, brightness = 1.06, specular = 0.35
+ *   dispersion = 0.08, saturation = 1.4, brightness = 1.06, specular = 0.35
  * }
  * @returns { refracting } true while the WebGL glass is live; bind it as the
  *          `lg-refract` class, which drops the CSS fallback

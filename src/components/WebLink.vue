@@ -61,7 +61,7 @@ const style = computed(() => ({
   /* gentle critically-ish damped spring (~4% overshoot) */
   --spring: linear(0, 0.068, 0.22, 0.401, 0.576, 0.726, 0.843, 0.927, 0.983, 1.017, 1.033, 1.038, 1.036, 1.031,
       1.024, 1.017, 1.011, 1.007, 1.003, 1.001, 0.999, 1);
-  --delay: calc(var(--intro-delay, 500ms) + var(--i, 0) * 55ms);
+  --delay: calc(var(--intro-delay, 500ms) + var(--i, 0) * 150ms); /* same 150ms stagger as the original */
   /* chromatic text-shadow offsets (px); follow the pointer while hovered */
   --sx: 3;
   --sy: -2;
@@ -89,8 +89,8 @@ const style = computed(() => ({
     --lg-light-y 0.5s ease;
 
   animation:
-    link-fade 520ms cubic-bezier(0.2, 0.7, 0.3, 1) var(--delay) backwards,
-    link-rise 760ms var(--spring) var(--delay) backwards;
+    link-fade 1000ms ease-out var(--delay) backwards,
+    link-slide 1000ms ease-out var(--delay) backwards;
 }
 
 /* colour tint + a soft specular spot that follows the pointer */
@@ -195,14 +195,15 @@ const style = computed(() => ({
 @keyframes link-fade {
   from {
     opacity: 0;
-    filter: blur(8px);
   }
 }
 
-@keyframes link-rise {
+/* the original entrance: fly in from off-screen top-left, spinning up from -90° */
+@keyframes link-slide {
   from {
-    translate: 0 18px;
-    scale: 0.94;
+    translate: -2000px -500px;
+    rotate: -90deg;
+    scale: 0.5;
   }
 }
 

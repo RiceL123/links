@@ -42,8 +42,8 @@
     color-mix(in srgb, var(--lg-tint) var(--lg-tint-strength), transparent);
   /* fallback glass: no bend, but clear, saturated and lifted; a little blur
      stands in for the missing refraction */
-  -webkit-backdrop-filter: blur(3px) saturate(210%) brightness(1.08);
-  backdrop-filter: blur(3px) saturate(210%) brightness(1.08);
+  -webkit-backdrop-filter: blur(3px) saturate(150%) brightness(1.08);
+  backdrop-filter: blur(3px) saturate(150%) brightness(1.08);
   box-shadow:
     /* bevel: light rolling over the top-left of the bezel, a dimmer bounce
        on the bottom-right */
