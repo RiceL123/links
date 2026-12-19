@@ -342,12 +342,16 @@ picture,
   padding: 0.4rem 0.75rem;
   font: inherit;
   font-size: 0.8rem;
-  color: inherit;
+  color: azure;
+  text-shadow: black 1px 1px;
   cursor: pointer;
   border: 0;
-  /* material, rim and refraction come from .liquid-glass (assets/glass.css) */
+  /* material and refraction come from .liquid-glass (assets/glass.css).
+     A dark tint keeps the text readable over the brightest art:
+     worst case (white behind) ≈ #686868 → azure text ≈ 5.4:1 (WCAG AA). */
   --lg-radius: 999px;
-  --lg-tint-strength: 12%;
+  --lg-tint: #0d0b12;
+  --lg-tint-strength: 62%;
   animation: credit-in 0.8s var(--ease-out, ease-out) 1.2s both;
 }
 
