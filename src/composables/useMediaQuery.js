@@ -1,15 +1,22 @@
-import { onScopeDispose, readonly, ref } from 'vue'
+import { onMounted, onScopeDispose, readonly, ref } from 'vue'
 
-/** Reactive `matchMedia` signal. */
+/**
+ * Reactive `matchMedia` signal. SSR-safe: starts `false` (so the first client
+ * render matches the prerendered HTML) and reads the real value on mount.
+ */
 export function useMediaQuery(query) {
-  if (typeof window === 'undefined' || !window.matchMedia) return readonly(ref(false))
+  const matches = ref(false)
+  let off = () => {}
 
-  const mql = window.matchMedia(query)
-  const matches = ref(mql.matches)
-  const onChange = (e) => { matches.value = e.matches }
-
-  mql.addEventListener('change', onChange)
-  onScopeDispose(() => mql.removeEventListener('change', onChange))
+  onMounted(() => {
+    if (!window.matchMedia) return
+    const mql = window.matchMedia(query)
+    const onChange = (e) => { matches.value = e.matches }
+    matches.value = mql.matches
+    mql.addEventListener('change', onChange)
+    off = () => mql.removeEventListener('change', onChange)
+  })
+  onScopeDispose(() => off())
 
   return readonly(matches)
 }

@@ -156,7 +156,7 @@ useEventListener(
 )
 
 const stop = () => {
-  cancelAnimationFrame(frame)
+  if (frame) cancelAnimationFrame(frame)
   frame = 0
   last = 0
   count = 0
