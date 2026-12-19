@@ -179,14 +179,9 @@ const introVars = {
 
 /* ---- the big number ----------------------------------------------------- */
 .count {
+  /* inherits the subline's white text + black shadow, like the original */
   margin-inline: 0.4ch 0.1ch;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  color: #ffd6f2;
-  text-shadow:
-    rgb(255 0 0 / 0.45) 2px 1px,
-    rgb(0 255 255 / 0.55) -2px 1px,
-    black 2px 2px;
 }
 
 /* ---- link grid ------------------------------------------------------------ */
