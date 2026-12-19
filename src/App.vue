@@ -5,7 +5,6 @@ import WebLink from './components/WebLink.vue'
 import GlassFilters from './components/GlassFilters.vue'
 import CursorTrail from './components/CursorTrail.vue'
 import Backdrop from './components/Backdrop.vue'
-import { useReducedMotion } from '@/composables/useMediaQuery.js'
 import { useCountUp } from '@/composables/useCountUp.js'
 import { useLinksVisible } from '@/composables/useLinksVisible.js'
 
@@ -13,9 +12,7 @@ import { useLinksVisible } from '@/composables/useLinksVisible.js'
 const SUBLINE_START = 350 // first subline letter
 const CHAR_STAGGER = 28 // per-letter stagger
 const CARDS_START = 600 // --intro-delay handed to WebLink
-const COUNT_DURATION = 2200
 
-const reducedMotion = useReducedMotion()
 const { linksVisible } = useLinksVisible()
 
 /** Split copy into words → chars, carrying a running index for the stagger. */
@@ -38,23 +35,16 @@ function splitText(segments) {
 
 // `null` marks where the counter goes.
 const subline = computed(() => splitText(['hello. how are you? have a good x', null, ' day']))
-const countIndex = computed(() => subline.value.find((s) => s.kind === 'count').i)
 
 // ---- "have a good x N day" ------------------------------------------------
-const goodDayTarget = 100_000_000 + Math.floor(Math.random() * 900_000_000)
+// Counts up from 0 forever (60/s), and every 500 good days the number grows a pixel.
 const fmt = new Intl.NumberFormat('en')
-
-const { value: goodDays, done: counted } = useCountUp(goodDayTarget, {
-  duration: COUNT_DURATION,
-  delay: SUBLINE_START + countIndex.value * CHAR_STAGGER,
-  instant: reducedMotion,
-})
+const { value: goodDays } = useCountUp(0, { instant: true, rate: 60 })
 const goodDaysText = computed(() => fmt.format(goodDays.value))
 
-// the good days keep piling up, so the number keeps getting bigger:
-// +1px for every 500 days counted past the intro (≈ every 8s at 60/s)
 const GROW_EVERY = 500
-const countGrowth = computed(() => Math.floor(Math.max(0, goodDays.value - goodDayTarget) / GROW_EVERY))
+const BASE_PX = 20
+const countSize = computed(() => `${BASE_PX + Math.floor(goodDays.value / GROW_EVERY)}px`)
 
 const introVars = {
   '--subline-start': `${SUBLINE_START}ms`,
@@ -73,13 +63,12 @@ const introVars = {
       <h1 class="title chromatic">RiceL123 Links</h1>
 
       <p class="subline">
-        <span class="sr-only">hello. how are you? have a good x{{ fmt.format(goodDayTarget) }} day</span>
+        <span class="sr-only">hello. how are you? have a good day</span>
         <template v-for="(seg, s) in subline" :key="s">
           <span
             v-if="seg.kind === 'count'"
             class="count char"
-            :class="{ settled: counted }"
-            :style="{ '--i': seg.i, fontSize: `calc(1em + ${countGrowth}px)` }"
+            :style="{ '--i': seg.i, fontSize: countSize }"
             aria-hidden="true"
           >{{ goodDaysText }}</span>
           <template v-else>
@@ -194,22 +183,10 @@ const introVars = {
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   color: #ffd6f2;
-  transform-origin: 50% 70%;
-}
-
-.count.settled {
-  animation: count-settle 700ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
   text-shadow:
     rgb(255 0 0 / 0.45) 2px 1px,
     rgb(0 255 255 / 0.55) -2px 1px,
     black 2px 2px;
-  transition: text-shadow 600ms ease;
-}
-
-@keyframes count-settle {
-  0% { transform: scale(1); }
-  35% { transform: scale(1.14); }
-  100% { transform: scale(1); }
 }
 
 /* ---- link grid ------------------------------------------------------------ */
@@ -229,8 +206,7 @@ const introVars = {
 
 @media (prefers-reduced-motion: reduce) {
   .title,
-  .char,
-  .count.settled {
+  .char {
     animation: none;
   }
 }
