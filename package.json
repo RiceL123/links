@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "images": "node scripts/optimize-images.mjs",
     "build:spa": "vite build",
-    "cursors": "node scripts/make-cursors.mjs"
+    "cursors": "node scripts/make-cursors.mjs",
+    "previews": "node scripts/fetch-previews.mjs"
   },
   "dependencies": {
     "vue": "^3.6.0-rc.20"
