@@ -11,10 +11,15 @@ const finalDir = path.join(root, 'src/assets/img')
 // build into a temp dir and swap at the end, so a running dev server never sees a half-written folder
 const outDir = finalDir + '.tmp'
 const WIDTHS = [640, 1280, 1920, 2560, 3840]
+// Portrait screens (aspect ≤ 9:16, i.e. phones) only ever show the centre 9:16
+// slice of the 16:9 art (object-fit: cover, centred), so they get that slice
+// cut out: the same pixels on screen for a third of the bytes.
+const PORTRAIT = 9 / 16
+const PORTRAIT_WIDTHS = [480, 720, 960, 1215]
 // High-DPR candidates are viewed with smaller physical pixels, so they tolerate lower quality.
 const QUALITY_DROP = { 2560: 6, 3840: 12 }
 const tune = (opts, w) => {
-  const d = QUALITY_DROP[w] ?? 0
+  const d = Object.entries(QUALITY_DROP).findLast(([min]) => w >= +min)?.[1] ?? 0
   return { ...opts, quality: opts.quality - d, ...(opts.alphaQuality && { alphaQuality: opts.alphaQuality - d }) }
 }
 
@@ -51,21 +56,29 @@ for (const [name, cfg] of Object.entries(IMAGES)) {
   }
 
   const variants = { avif: [], webp: [] }
+  const portrait = { avif: [], webp: [] }
   const jobs = []
-  for (const w of WIDTHS.filter((w) => w <= meta.width)) {
+  // q: the width whose QUALITY_DROP applies (a slice is as dense as the full
+  // image it was cut from: q = that image's width)
+  const encode = (list, prefix, w, img, q = w) => {
     for (const fmt of ['avif', 'webp']) {
-      const file = `${name}-${w}.${fmt}`
-      const id = `${name}_${w}_${fmt}`
+      const file = `${prefix}-${w}.${fmt}`
+      const id = `${prefix.replaceAll('-', '_')}_${w}_${fmt}`
       imports.push(`import ${id} from './${file}'`)
-      variants[fmt].push({ w, id })
+      list[fmt].push({ w, id })
       jobs.push(
-        base().resize({ width: w })[fmt](tune(cfg[fmt], w)).toBuffer().then(async (buf) => {
+        img().resize({ width: w })[fmt](tune(cfg[fmt], q)).toBuffer().then(async (buf) => {
           await writeFile(path.join(outDir, file), buf)
-          console.log(`${file.padEnd(24)} ${kb(buf.length)}`)
+          console.log(`${file.padEnd(28)} ${kb(buf.length)}`)
         }),
       )
     }
   }
+  for (const w of WIDTHS.filter((w) => w <= meta.width)) encode(variants, name, w, base)
+  // the centre slice, full height
+  const sliceW = Math.round(meta.height * PORTRAIT)
+  const slice = () => base().extract({ left: Math.round((meta.width - sliceW) / 2), top: 0, width: sliceW, height: meta.height })
+  for (const w of PORTRAIT_WIDTHS.filter((w) => w <= sliceW)) encode(portrait, `${name}-portrait`, w, slice, (w * meta.width) / sliceW)
   await Promise.all(jobs)
 
   // LQIP: tiny blurred WebP inlined as base64 (~0.5KB). Hero keeps alpha.
@@ -83,6 +96,12 @@ for (const [name, cfg] of Object.entries(IMAGES)) {
     lqip: ${JSON.stringify(lqip)},
     avif: [${variants.avif.map((v) => `[${v.w}, ${v.id}]`).join(', ')}],
     webp: [${variants.webp.map((v) => `[${v.w}, ${v.id}]`).join(', ')}],
+    // centre ${sliceW}×${meta.height} slice, for screens no wider than ${PORTRAIT.toFixed(4)} (width / height)
+    portrait: {
+      aspect: ${sliceW / meta.height},
+      avif: [${portrait.avif.map((v) => `[${v.w}, ${v.id}]`).join(', ')}],
+      webp: [${portrait.webp.map((v) => `[${v.w}, ${v.id}]`).join(', ')}],
+    },
   }`)
 }
 

@@ -6,6 +6,7 @@ import { useMediaQuery } from '@/composables/useMediaQuery.js'
 import { useEventListener } from '@/composables/useEventListener.js'
 import {
   attachGlassCanvas,
+  glassElementsMoved,
   onGlassFrame,
   requestGlassFrame,
   setGlassLayers,
@@ -41,10 +42,17 @@ const toSources = (img, maxWidth) => ({
   avif: toSrcset(img.avif, maxWidth),
   webp: toSrcset(img.webp, maxWidth),
   src: toFallback(img.webp, maxWidth),
+  portraitAvif: toSrcset(img.portrait.avif, maxWidth),
+  portraitWebp: toSrcset(img.portrait.webp, maxWidth),
 })
 
 // object-fit: cover on a 16:9 image renders at max(100vw, 16/9 × 100vh) wide
 const sizes = 'max(100vw, 178vh)'
+// Portrait screens only ever see the centre 9:16 slice of the art, so they
+// load just that slice (see scripts/optimize-images.mjs): cover centres it
+// exactly where the full image's middle would be, so nothing on screen changes.
+const portraitMedia = `(max-aspect-ratio: ${Math.round(art.background.portrait.aspect * 1e4)}/10000)`
+const portraitSizes = `max(100vw, ${(art.background.portrait.aspect * 100).toFixed(2)}vh)`
 const lqip = { background: `url("${art.background.lqip}")`, hero: `url("${art.hero.lqip}")` }
 // filled on mount (the <picture>s only render client-side, after that)
 const layers = { background: null, hero: null }
@@ -81,16 +89,31 @@ const onHeroLoad = async (e) => {
   later(Math.max(0, 350 - (performance.now() - mountedAt)), () => (heroEntered.value = true))
 }
 
-// The art only starts downloading once the page has loaded and the browser is
-// idle: ~800 KB of images would otherwise compete with the page itself (and
-// its LCP) on slow links. The blurred LQIP is inline, so the backdrop is never
+// The art only starts downloading once the page has loaded, its largest
+// paint (the title, which fades in) is on screen, and the browser is idle:
+// ~800 KB of images would otherwise compete with the page itself (and its
+// LCP) on slow links. The blurred LQIP is inline, so the backdrop is never
 // empty meanwhile.
 const bgRequested = ref(false)
-const requestArt = () => {
-  const idle = globalThis.requestIdleCallback
-  const go = () => (bgRequested.value = true)
-  idle ? idle(go, { timeout: 800 }) : later(50, go)
+const afterLargestPaint = (fn) => {
+  if (!globalThis.PerformanceObserver?.supportedEntryTypes?.includes('largest-contentful-paint')) return fn()
+  let done = false
+  const go = () => {
+    if (done) return
+    done = true
+    po.disconnect()
+    fn()
+  }
+  const po = new PerformanceObserver(go)
+  po.observe({ type: 'largest-contentful-paint', buffered: true })
+  later(1000, go) // don't wait on it forever
 }
+const requestArt = () =>
+  afterLargestPaint(() => {
+    const idle = globalThis.requestIdleCallback
+    const go = () => (bgRequested.value = true)
+    idle ? idle(go, { timeout: 800 }) : later(50, go)
+  })
 
 // Tell the glass which elements it reproduces: per layer, the transforms
 // that stack (tilt layer → intro → image) and the opacities that multiply.
@@ -98,9 +121,11 @@ const backdrop = useTemplateRef('backdrop')
 function syncGlassLayers() {
   const root = backdrop.value
   if (!root) return
-  const aspect = art.background.width / art.background.height
   const L = (layer, el) => {
     const chain = [root.querySelector(`.layer--${layer}`), root.querySelector(`.intro--${layer}`), root.querySelector(`.layer--${layer} ${el}`)]
+    // the image actually showing: the full art or its portrait slice
+    const img = chain[2]
+    const aspect = img?.naturalWidth ? img.naturalWidth / img.naturalHeight : art.background.width / art.background.height
     return { chain, fade: chain.slice(1), aspect }
   }
   setGlassLayers([L('bg', '.lqip'), L('bg', '.full'), L('hero', '.lqip'), L('hero', '.full')])
@@ -153,6 +178,7 @@ const tick = () => {
   tilt.y += (target.y - tilt.y) * EASE
   if (bgLayer.value) bgLayer.value.style.transform = tiltCss(tilt.x, tilt.y)
   if (heroLayer.value) heroLayer.value.style.transform = tiltCss(tilt.x * -0.5, tilt.y * -0.5)
+  glassElementsMoved(bgLayer.value, heroLayer.value)
   // settled → stop; the next pointer move restarts it
   return (moving = Math.abs(target.x - tilt.x) + Math.abs(target.y - tilt.y) > 0.002)
 }
@@ -185,6 +211,8 @@ watch(parallax, (on) => on || aimAt(0, 0)) // ease back to rest when disabled
       <div class="intro intro--bg">
         <div class="lqip" :style="{ backgroundImage: lqip.background }" />
         <picture v-if="bgRequested">
+          <source type="image/avif" :media="portraitMedia" :srcset="layers.background.portraitAvif" :sizes="portraitSizes" />
+          <source type="image/webp" :media="portraitMedia" :srcset="layers.background.portraitWebp" :sizes="portraitSizes" />
           <source type="image/avif" :srcset="layers.background.avif" :sizes="sizes" />
           <source type="image/webp" :srcset="layers.background.webp" :sizes="sizes" />
           <img class="full" :class="{ 'is-loaded': bgLoaded }" :src="layers.background.src" alt=""
@@ -199,6 +227,8 @@ watch(parallax, (on) => on || aimAt(0, 0)) // ease back to rest when disabled
         <div class="lqip lqip--hero" :class="{ 'is-hidden': heroLoaded }"
           :style="{ backgroundImage: lqip.hero }" />
         <picture v-if="heroRequested">
+          <source type="image/avif" :media="portraitMedia" :srcset="layers.hero.portraitAvif" :sizes="portraitSizes" />
+          <source type="image/webp" :media="portraitMedia" :srcset="layers.hero.portraitWebp" :sizes="portraitSizes" />
           <source type="image/avif" :srcset="layers.hero.avif" :sizes="sizes" />
           <source type="image/webp" :srcset="layers.hero.webp" :sizes="sizes" />
           <img class="full" :class="{ 'is-loaded': heroLoaded }" :src="layers.hero.src" alt="" decoding="async"

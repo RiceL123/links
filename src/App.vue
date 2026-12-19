@@ -39,9 +39,11 @@ const sublineAfter = lettersHtml(' day')
 
 // ---- "have a good x N day" ------------------------------------------------
 // Counts up from 0 forever (60/s), and every 500 good days the number grows a pixel.
-const fmt = new Intl.NumberFormat('en')
+// 1234567 -> "1,234,567", as Intl.NumberFormat('en') would print it, without
+// its ~20 ms of locale-data setup during hydration
+const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 const goodDays = useTicker(60)
-const goodDaysText = computed(() => fmt.format(goodDays.value))
+const goodDaysText = computed(() => fmt(goodDays.value))
 
 const GROW_EVERY = 500
 const BASE_PX = 20
