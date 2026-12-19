@@ -96,9 +96,7 @@ const style = computed(() => ({
   transition:
     transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
     scale 0.45s var(--spring),
-    box-shadow 0.3s ease,
-    --lg-light-x 0.5s ease,
-    --lg-light-y 0.5s ease;
+    box-shadow 0.3s ease;
 
   animation:
     link-fade 450ms ease-out var(--delay) backwards,
@@ -143,12 +141,7 @@ const style = computed(() => ({
   transition:
     transform 0.12s linear,
     scale 0.45s var(--spring),
-    box-shadow 0.3s ease,
-    --lg-light-x 0.12s linear,
-    --lg-light-y 0.12s linear;
-  /* the rim catches the light where the pointer is */
-  --lg-light-x: calc(var(--px) * 100%);
-  --lg-light-y: calc(var(--py) * 100%);
+    box-shadow 0.3s ease;
   --sx: calc((var(--px) - 0.5) * 10);
   --sy: calc((var(--py) - 0.5) * 10);
 }

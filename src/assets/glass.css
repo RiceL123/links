@@ -3,31 +3,17 @@
  *
  * Elements that call useLiquidGlass() get the real thing: the WebGL canvas in
  * Backdrop.vue draws the art refracted under them (bent round the rim,
- * dispersed, saturated, with a rim specular), in every browser with WebGL2.
+ * dispersed, saturated), in every browser with WebGL2.
  * They bind `lg-refract` while that is live; this file then only adds the
- * crisp CSS rim ring and the shadows, and the element's own background stays
+ * shadows, and the element's own background stays
  * see-through so the canvas shows.
  *
  * Without WebGL2 (or before it has started) `.liquid-glass` is plain CSS
  * glass: clear, saturated and lifted with a little backdrop blur standing in
  * for the bend, with a thick-looking bevel.
  *
- * Tunables: --lg-radius, --lg-tint (any colour), --lg-tint-strength,
- * --lg-light-x / --lg-light-y (where the rim catches the most light; animate
- * them to make the highlight follow a pointer).
+ * Tunables: --lg-radius, --lg-tint (any colour), --lg-tint-strength.
  */
-@property --lg-light-x {
-  syntax: '<length-percentage>';
-  inherits: true;
-  initial-value: 12%;
-}
-
-@property --lg-light-y {
-  syntax: '<length-percentage>';
-  inherits: true;
-  initial-value: 0%;
-}
-
 .liquid-glass {
   --lg-radius: 16px;
   --lg-tint: #ffffff;
@@ -45,49 +31,11 @@
   -webkit-backdrop-filter: blur(3px) saturate(150%) brightness(1.08);
   backdrop-filter: blur(3px) saturate(150%) brightness(1.08);
   box-shadow:
-    /* bevel: light rolling over the top-left of the bezel, a dimmer bounce
-       on the bottom-right */
-    inset 2px 2px 1px -1px rgb(255 255 255 / 0.55),
-    inset -2px -2px 1px -1px rgb(255 255 255 / 0.3),
-    inset 8px 10px 14px -12px rgb(255 255 255 / 0.45),
-    inset -8px -10px 14px -12px rgb(255 255 255 / 0.25),
     /* the thick edge darkens slightly as it bends light away */
     inset 0 0 10px -2px rgb(0 0 0 / 0.12),
     /* contact + ambient shadow */
     0 1px 2px rgb(0 0 0 / 0.16),
     0 10px 28px -10px rgb(0 0 0 / 0.38);
-}
-
-/* specular rim: a 1.5px ring that is brightest where the light hits it */
-.liquid-glass::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  padding: 1.5px;
-  border-radius: inherit;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      circle at var(--lg-light-x) var(--lg-light-y),
-      rgb(255 255 255 / 0.95),
-      rgb(255 255 255 / 0) 9rem
-    ),
-    linear-gradient(
-      135deg,
-      rgb(255 255 255 / 0.7),
-      rgb(255 255 255 / 0.15) 25%,
-      rgb(255 255 255 / 0.04) 50%,
-      rgb(255 255 255 / 0.15) 75%,
-      rgb(255 255 255 / 0.55)
-    );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
 }
 
 /* WebGL glass is live: the canvas does the refraction and the bezel shading,
@@ -96,8 +44,7 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow:
-    inset 1px 1px 0 0 rgb(255 255 255 / 0.25),
-    inset -1px -1px 0 0 rgb(255 255 255 / 0.12),
+    inset 0 0 10px -2px rgb(0 0 0 / 0.12),
     0 1px 2px rgb(0 0 0 / 0.16),
     0 10px 28px -10px rgb(0 0 0 / 0.38);
 }
