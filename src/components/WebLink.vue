@@ -263,7 +263,7 @@ const style = computed(() => ({
   --deep: color-mix(in srgb, var(--c) 22%, #15121d);
   color: azure;
   text-align: left;
-  background: color-mix(in srgb, var(--deep) 72%, transparent);
+  background: var(--deep);
   -webkit-backdrop-filter: blur(14px) saturate(170%) brightness(1.05);
   backdrop-filter: blur(14px) saturate(170%) brightness(1.05);
   box-shadow:
@@ -292,9 +292,9 @@ const style = computed(() => ({
   background:
     linear-gradient(
       to top,
-      color-mix(in srgb, var(--deep) 92%, transparent) 16%,
-      color-mix(in srgb, var(--deep) 62%, transparent) 55%,
-      color-mix(in srgb, var(--deep) 12%, transparent)
+      color-mix(in srgb, var(--deep) 97%, transparent) 40%,
+      color-mix(in srgb, var(--deep) 80%, transparent) 70%,
+      color-mix(in srgb, var(--deep) 35%, transparent)
     ),
     linear-gradient(100deg, color-mix(in srgb, var(--c) 26%, transparent), transparent 65%);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 30%, transparent);
@@ -331,7 +331,7 @@ const style = computed(() => ({
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.75;
+  opacity: 1;
   filter: saturate(1.15);
   scale: 1.04;
   transition: scale 2.4s cubic-bezier(0.2, 0.8, 0.2, 1);
