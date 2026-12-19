@@ -5,7 +5,7 @@ import WebLink from './components/WebLink.vue'
 import GlassFilters from './components/GlassFilters.vue'
 import CursorTrail from './components/CursorTrail.vue'
 import Backdrop from './components/Backdrop.vue'
-import { useCountUp } from '@/composables/useCountUp.js'
+import { useTicker } from '@/composables/useTicker.js'
 import { useLinksVisible } from '@/composables/useLinksVisible.js'
 
 // ---- intro timeline (ms) --------------------------------------------------
@@ -15,31 +15,28 @@ const CARDS_START = 600 // --intro-delay handed to WebLink
 
 const { linksVisible } = useLinksVisible()
 
-/** Split copy into words → chars, carrying a running index for the stagger. */
-function splitText(segments) {
-  let i = 0
-  return segments.map((text) => {
-    if (text === null) return { kind: 'count', i: i++ }
-    return {
-      kind: 'text',
-      words: text
-        .split(/(\s+)/)
-        .filter(Boolean)
-        .map((word) => ({
-          space: /^\s+$/.test(word),
-          chars: [...word].map((ch) => ({ ch, i: i++ })),
-        })),
-    }
-  })
-}
-
-// `null` marks where the counter goes.
-const subline = computed(() => splitText(['hello. how are you? have a good x', null, ' day']))
+// The subline is static, so its per-letter spans are built once as an HTML
+// string (no reactive v-for over ~40 letters at mount). Each letter carries a
+// running index `--i` for the stagger; the counter sits at index `countIndex`.
+const esc = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+let charIndex = 0
+const lettersHtml = (text) =>
+  text
+    .split(/(\s+)/)
+    .filter(Boolean)
+    .map((word) => {
+      const chars = [...word].map((ch) => `<span class="char" style="--i:${charIndex++}">${esc(ch)}</span>`).join('')
+      return `<span class="${/^\s+$/.test(word) ? 'space' : 'word'}" aria-hidden="true">${chars}</span>`
+    })
+    .join('')
+const sublineBefore = lettersHtml('hello. how are you? have a good x')
+const countIndex = charIndex++
+const sublineAfter = lettersHtml(' day')
 
 // ---- "have a good x N day" ------------------------------------------------
 // Counts up from 0 forever (60/s), and every 500 good days the number grows a pixel.
 const fmt = new Intl.NumberFormat('en')
-const { value: goodDays } = useCountUp(0, { instant: true, rate: 60 })
+const goodDays = useTicker(60)
 const goodDaysText = computed(() => fmt.format(goodDays.value))
 
 const GROW_EVERY = 500
@@ -64,22 +61,9 @@ const introVars = {
 
       <p class="subline">
         <span class="sr-only">hello. how are you? have a good day</span>
-        <template v-for="(seg, s) in subline" :key="s">
-          <span
-            v-if="seg.kind === 'count'"
-            class="count char"
-            :style="{ '--i': seg.i, fontSize: countSize }"
-            aria-hidden="true"
-          >{{ goodDaysText }}</span>
-          <template v-else>
-            <span
-              v-for="(word, w) in seg.words"
-              :key="w"
-              :class="word.space ? 'space' : 'word'"
-              aria-hidden="true"
-            ><span v-for="c in word.chars" :key="c.i" class="char" :style="{ '--i': c.i }">{{ c.ch }}</span></span>
-          </template>
-        </template>
+        <span class="seg" v-html="sublineBefore" />
+        <span class="count char" :style="{ '--i': countIndex, fontSize: countSize }" aria-hidden="true">{{ goodDaysText }}</span>
+        <span class="seg" v-html="sublineAfter" />
       </p>
     </header>
 
@@ -153,16 +137,21 @@ const introVars = {
   line-height: 1.6;
 }
 
-.word {
+/* letters come from v-html, hence :deep() */
+.seg {
+  display: contents;
+}
+
+.subline :deep(.word) {
   display: inline-block;
   white-space: nowrap;
 }
 
-.space {
+.subline :deep(.space) {
   white-space: pre-wrap;
 }
 
-.char {
+.subline :deep(.char) {
   display: inline-block;
   white-space: pre;
   animation: char-in 650ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
@@ -201,7 +190,7 @@ const introVars = {
 
 @media (prefers-reduced-motion: reduce) {
   .title,
-  .char {
+  .subline :deep(.char) {
     animation: none;
   }
 }

@@ -1,7 +1,7 @@
 <script setup vapor>
 import { computed, onScopeDispose, useTemplateRef, watchEffect } from 'vue'
 import { useFinePointer, useReducedMotion } from '@/composables/useMediaQuery.js'
-import { usePointer } from '@/composables/usePointer.js'
+import { useEventListener } from '@/composables/useEventListener.js'
 import { useWindowSize } from '@/composables/useWindowSize.js'
 
 const reducedMotion = useReducedMotion()
@@ -12,7 +12,6 @@ const canvas = useTemplateRef('canvas')
 const viewport = useWindowSize()
 
 let ctx = null
-let stars = []
 let frame = 0
 let last = 0
 
@@ -34,40 +33,62 @@ const rand = (min, max) => min + Math.random() * (max - min)
 
 const MAX_STARS = 1800
 const SPACING = 7 // px between bubbles along the path, so fast swipes still leave a continuous trail
-let prev = null
+const TAU = Math.PI * 2
+
+// Struct-of-arrays particle pool: no per-particle objects, no per-frame
+// allocations. Live particles are always [0, count), oldest first.
+const X = new Float64Array(MAX_STARS)
+const Y = new Float64Array(MAX_STARS)
+const VX = new Float64Array(MAX_STARS)
+const VY = new Float64Array(MAX_STARS)
+const SIZE = new Float64Array(MAX_STARS) // final radius; drawn at 2× shrinking to 1× over 2.5s
+const AGE = new Float64Array(MAX_STARS)
+const ALPHA = new Float64Array(MAX_STARS)
+const COLOR = new Array(MAX_STARS) // opaque 'rgb(r g b)'; opacity goes through globalAlpha
+let count = 0
 
 function spawnOne(x, y, dx, dy) {
-  const finalSize = rand(0.6, 2.2)
-  stars.push({
-    x,
-    y,
-    // inherit a little of the pointer's motion, then drift gently downward
-    vx: dx * 0.015 + rand(-0.35, 0.35),
-    vy: dy * 0.015 + rand(0.05, 0.45),
-    finalSize,
-    size: finalSize * 2,
-    age: 0,
-    alpha: rand(0.6, 1),
-    rgb: `${Math.round(rand(155, 210))} ${Math.round(rand(120, 175))} ${Math.round(rand(200, 255))}`,
-  })
+  if (count === MAX_STARS) dropOldest(1)
+  const i = count++
+  X[i] = x
+  Y[i] = y
+  // inherit a little of the pointer's motion, then drift gently downward
+  VX[i] = dx * 0.015 + rand(-0.35, 0.35)
+  VY[i] = dy * 0.015 + rand(0.05, 0.45)
+  SIZE[i] = rand(0.6, 2.2)
+  AGE[i] = 0
+  ALPHA[i] = rand(0.6, 1)
+  COLOR[i] = `rgb(${Math.round(rand(155, 210))} ${Math.round(rand(120, 175))} ${Math.round(rand(200, 255))})`
 }
 
-function spawn({ x, y, dx, dy }) {
-  const from = prev ?? { x: x - dx, y: y - dy }
-  let dist = Math.hypot(x - from.x, y - from.y)
+function dropOldest(n) {
+  for (const a of [X, Y, VX, VY, SIZE, AGE, ALPHA]) a.copyWithin(0, n, count)
+  COLOR.copyWithin(0, n, count)
+  count -= n
+}
+
+let prevX = 0
+let prevY = 0
+let hasPrev = false
+
+function spawn(x, y, dx, dy) {
+  let fx = hasPrev ? prevX : x - dx
+  let fy = hasPrev ? prevY : y - dy
+  let dist = Math.hypot(x - fx, y - fy)
   // pointer left the window and came back elsewhere: don't draw a line across the page
   if (dist > 300) {
-    from.x = x
-    from.y = y
+    fx = x
+    fy = y
     dist = 0
   }
   const steps = Math.max(1, Math.min(Math.ceil(dist / SPACING), 24))
   for (let n = 1; n <= steps; n++) {
     const t = n / steps
-    spawnOne(from.x + (x - from.x) * t, from.y + (y - from.y) * t, dx, dy)
+    spawnOne(fx + (x - fx) * t, fy + (y - fy) * t, dx, dy)
   }
-  prev = { x, y }
-  if (stars.length > MAX_STARS) stars.splice(0, stars.length - MAX_STARS)
+  prevX = x
+  prevY = y
+  hasPrev = true
 }
 
 function tick(now) {
@@ -75,45 +96,71 @@ function tick(now) {
   const dt = Math.min(now - (last || now), 50)
   const k = dt / (1000 / 60)
   last = now
+  const fx = 0.96 ** k
+  const fy = 0.985 ** k
 
   const { width, height } = viewport.value
   ctx.clearRect(0, 0, width, height)
 
-  stars = stars.filter((s) => {
-    s.x += (s.vx + rand(-0.15, 0.15)) * k
-    s.vx *= 0.96 ** k
-    s.y += s.vy * k
-    s.vy = s.vy * 0.985 ** k + 0.006 * k // slow, floaty fall
-    s.alpha -= 0.0022 * k // ~6–7s lifetime
-    s.age += dt
-    s.size = s.finalSize * (s.age < 2500 ? 2 - s.age / 2500 : 1)
+  let live = 0
+  for (let i = 0; i < count; i++) {
+    const x = X[i] + (VX[i] + rand(-0.15, 0.15)) * k
+    const y = Y[i] + VY[i] * k
+    const alpha = ALPHA[i] - 0.0022 * k // ~6–7s lifetime
+    const age = AGE[i] + dt
+    if (alpha <= 0 || y > height || x < 0 || x > width) continue
 
-    if (s.alpha <= 0 || s.y > height || s.x < 0 || s.x > width) return false
-
-    ctx.fillStyle = `rgb(${s.rgb} / ${s.alpha})`
+    const size = SIZE[i] * (age < 2500 ? 2 - age / 2500 : 1)
+    ctx.globalAlpha = alpha
+    ctx.fillStyle = COLOR[i]
     ctx.beginPath()
-    ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2)
+    ctx.arc(x, y, size, 0, TAU)
     ctx.fill()
-    return true
-  })
+
+    // compact survivors to the front, keeping spawn order
+    X[live] = x
+    Y[live] = y
+    VX[live] = VX[i] * fx
+    VY[live] = VY[i] * fy + 0.006 * k // slow, floaty fall
+    SIZE[live] = SIZE[i]
+    AGE[live] = age
+    ALPHA[live] = alpha
+    COLOR[live] = COLOR[i]
+    live++
+  }
+  count = live
+  ctx.globalAlpha = 1
 
   // idle → stop the loop; the next pointer move restarts it
-  frame = stars.length ? requestAnimationFrame(tick) : 0
+  frame = count ? requestAnimationFrame(tick) : 0
   if (!frame) last = 0
 }
 
-usePointer((p) => {
-  if (!enabled.value || !ctx || p.type !== 'mouse') return
-  spawn(p)
-  if (!frame) frame = requestAnimationFrame(tick)
-})
+let lastX = 0
+let lastY = 0
+let seen = false
+useEventListener(
+  () => (enabled.value ? window : null),
+  'pointermove',
+  (e) => {
+    const { clientX: x, clientY: y } = e
+    const dx = seen ? x - lastX : 0
+    const dy = seen ? y - lastY : 0
+    lastX = x
+    lastY = y
+    seen = true
+    if (!ctx || e.pointerType !== 'mouse') return
+    spawn(x, y, dx, dy)
+    frame ||= requestAnimationFrame(tick)
+  },
+)
 
 const stop = () => {
   cancelAnimationFrame(frame)
   frame = 0
   last = 0
-  stars = []
-  prev = null
+  count = 0
+  hasPrev = false
 }
 
 watchEffect(() => {
