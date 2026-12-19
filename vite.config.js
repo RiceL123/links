@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from 'node:url'
 
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { ssrDev } from './scripts/ssr-dev-plugin.mjs'
 
 /**
  * Inline the (single, ~3 KB gzipped) stylesheet into index.html so first paint
@@ -29,7 +30,7 @@ function inlineCss() {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [vue(), inlineCss()],
+  plugins: [vue(), inlineCss(), ssrDev()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
