@@ -9,7 +9,7 @@ export const links = [
   { title: 'Twitch', href: 'https://www.twitch.tv/ricel12345', color: '#c693ed', icon: 'twitch' },
   { title: 'Instagram', href: 'https://www.instagram.com/ricel12345/', color: '#ffc38f', icon: 'instagram' },
   { title: 'Twitter', href: 'https://twitter.com/ricel123', color: '#75f1ff', icon: 'twitter' },
-  { title: 'MyAnimeList', href: 'https://myanimelist.net/profile/Ricel123', color: '#2861d4', icon: 'myanimelist' },
+  { title: 'MyAnimeList', href: 'https://myanimelist.net/profile/Ricel123', color: '#4f86f7', icon: 'myanimelist' },
   { title: 'Jstris', href: 'https://jstris.jezevec10.com/u/RiceL123', color: '#ea6ef5', icon: 'jstris' },
   { title: 'Tetrio', href: 'https://ch.tetr.io/u/ricel123', color: '#e8a758', icon: 'tetrio' },
   { title: 'Riceltris', href: 'https://ricel123.github.io/riceltris', color: '#8f9bff', icon: 'riceltris' },

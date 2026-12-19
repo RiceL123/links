@@ -13,6 +13,9 @@ defineProps({
 
 <template>
   <svg class="icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+    <!-- dark halo under the stroke: the icon carries its own contrast (WCAG 1.4.11)
+         no matter how bright or busy the glass/backdrop behind it is -->
+    <use class="icon-halo" :href="`${spriteUrl}#${name}`" />
     <use :href="`${spriteUrl}#${name}`" />
   </svg>
 </template>
@@ -21,7 +24,7 @@ defineProps({
 .icon {
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5px;
+  stroke-width: 1.75px;
   stroke-linecap: round;
   stroke-linejoin: round;
   /* every shape has pathLength="1": one dash = the whole shape, so
@@ -29,5 +32,10 @@ defineProps({
   stroke-dasharray: 1 2;
   stroke-dashoffset: 0;
   overflow: visible;
+}
+
+.icon-halo {
+  stroke: var(--icon-halo, #111);
+  stroke-width: 4.5px;
 }
 </style>
