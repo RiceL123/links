@@ -1,15 +1,10 @@
+/* hand-drawn cursors (art by RiceL123): --cursor-default / --cursor-pointer,
+   facing and leaning with the direction of travel (see useCursorDirection.js) */
+@import './cursors/cursors.css';
+
 :root {
   color-scheme: dark;
   --font-mono: 'Courier New', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  /* hand-drawn cursors (art by RiceL123) */
-  --cursor-default: url('./cursor_1.png') 12 0, auto;
-  --cursor-pointer: url('./cursor.png') 12 0, pointer;
-}
-
-/* near the right edge: mirrored art, tip on the right (see useCursorFlip.js) */
-:root[data-cursor-flip] {
-  --cursor-default: url('./cursor_1-flip.png') 115 0, auto;
-  --cursor-pointer: url('./cursor-flip.png') 115 0, pointer;
 }
 
 html {

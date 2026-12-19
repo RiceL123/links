@@ -6,7 +6,7 @@ import CursorTrail from './components/CursorTrail.vue'
 import Backdrop from './components/Backdrop.vue'
 import { useTicker } from '@/composables/useTicker.js'
 import { useLinksVisible } from '@/composables/useLinksVisible.js'
-import { useCursorFlip } from '@/composables/useCursorFlip.js'
+import { useCursorDirection } from '@/composables/useCursorDirection.js'
 
 // ---- intro timeline (ms) --------------------------------------------------
 const SUBLINE_START = 350 // first subline letter
@@ -17,7 +17,7 @@ const { linksVisible } = useLinksVisible()
 // once the cards have been sent away, bring them back without the page-load delay
 const toggledOnce = shallowRef(false)
 watch(linksVisible, () => (toggledOnce.value = true), { once: true })
-useCursorFlip()
+useCursorDirection()
 
 // The subline is static, so its per-letter spans are built once as an HTML
 // string (no reactive v-for over ~40 letters at mount). Each letter carries a
