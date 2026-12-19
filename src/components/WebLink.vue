@@ -74,6 +74,10 @@ const style = computed(() => ({
   --spring: linear(0, 0.068, 0.22, 0.401, 0.576, 0.726, 0.843, 0.927, 0.983, 1.017, 1.033, 1.038, 1.036, 1.031,
       1.024, 1.017, 1.011, 1.007, 1.003, 1.001, 0.999, 1);
   --delay: calc(var(--intro-delay, 500ms) + var(--i, 0) * 110ms);
+  /* the off-screen pose: where cards fly in from, and back out to when hidden */
+  --away-translate: var(--from-x, -100vw) -10vh;
+  --away-rotate: -24deg;
+  --away-scale: 0.85;
   /* chromatic text-shadow offsets (px); follow the pointer while hovered */
   --sx: 3;
   --sy: -2;
@@ -206,9 +210,25 @@ const style = computed(() => ({
    above), tipped back, and swing level as it lands */
 @keyframes link-slide {
   from {
-    translate: var(--from-x, -100vw) -10vh;
-    rotate: -24deg;
-    scale: 0.85;
+    translate: var(--away-translate);
+    rotate: var(--away-rotate);
+    scale: var(--away-scale);
+  }
+}
+
+/* "background art by me" toggle: the cards fly back out to the same pose,
+   clearing the screen for the art. Showing them again swaps back to the
+   entrance animations above, which replay (App.vue drops the load delay). */
+.links.hidden .link {
+  animation: link-leave 650ms cubic-bezier(0.55, 0, 0.75, 0.2) calc(var(--i, 0) * 40ms) both;
+}
+
+@keyframes link-leave {
+  to {
+    translate: var(--away-translate);
+    rotate: var(--away-rotate);
+    scale: var(--away-scale);
+    opacity: 0;
   }
 }
 
@@ -220,6 +240,12 @@ const style = computed(() => ({
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* no fly-out: just hide */
+  .links.hidden .link {
+    animation: none;
+    opacity: 0;
+  }
+
   .link,
   .link.tracking,
   .link-icon > .icon-base,

@@ -1,5 +1,5 @@
 <script setup vapor>
-import { computed } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { links } from './links.js'
 import WebLink from './components/WebLink.vue'
 import CursorTrail from './components/CursorTrail.vue'
@@ -14,6 +14,9 @@ const CHAR_STAGGER = 28 // per-letter stagger
 const CARDS_START = 600 // --intro-delay handed to WebLink
 
 const { linksVisible } = useLinksVisible()
+// once the cards have been sent away, bring them back without the page-load delay
+const toggledOnce = shallowRef(false)
+watch(linksVisible, () => (toggledOnce.value = true), { once: true })
 useCursorFlip()
 
 // The subline is static, so its per-letter spans are built once as an HTML
@@ -44,11 +47,11 @@ const GROW_EVERY = 500
 const BASE_PX = 20
 const countSize = computed(() => `${BASE_PX + Math.floor(goodDays.value / GROW_EVERY)}px`)
 
-const introVars = {
+const introVars = computed(() => ({
   '--subline-start': `${SUBLINE_START}ms`,
   '--char-stagger': `${CHAR_STAGGER}ms`,
-  '--intro-delay': `${CARDS_START}ms`,
-}
+  '--intro-delay': toggledOnce.value ? '0ms' : `${CARDS_START}ms`,
+}))
 </script>
 
 <template>
@@ -179,13 +182,6 @@ const introVars = {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: clamp(0.75rem, 1.6vw, 1.1rem);
-  transition: opacity 500ms ease, filter 500ms ease, translate 500ms ease;
-}
-
-.links.hidden {
-  opacity: 0;
-  filter: blur(8px);
-  translate: 0 1rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
