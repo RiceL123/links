@@ -12,6 +12,7 @@ const props = defineProps({
   icon: { type: String, required: true },
   index: { type: Number, default: 0 },
   description: { type: String, default: '' },
+  fullArt: { type: Boolean, default: false },
 })
 
 const card = useTemplateRef('card')
@@ -85,7 +86,7 @@ const style = computed(() => ({
       </span>
       <span class="link-text">{{ title }}</span>
     </a>
-    <div :id="tipId" ref="tip" role="tooltip" class="tip" :class="{ below }" :style="{ '--shift': `${shift}px` }">
+    <div :id="tipId" ref="tip" role="tooltip" class="tip" :class="{ below, full: fullArt && preview }" :style="{ '--shift': `${shift}px` }">
       <img
         v-if="preview"
         class="tip-art"
@@ -259,9 +260,10 @@ const style = computed(() => ({
   padding: 0.9rem 1rem 0.95rem;
   overflow: hidden;
   border-radius: 18px;
+  --deep: color-mix(in srgb, var(--c) 22%, #15121d);
   color: azure;
   text-align: left;
-  background: color-mix(in srgb, #0d0b12 70%, transparent);
+  background: color-mix(in srgb, var(--deep) 72%, transparent);
   -webkit-backdrop-filter: blur(14px) saturate(170%) brightness(1.05);
   backdrop-filter: blur(14px) saturate(170%) brightness(1.05);
   box-shadow:
@@ -288,8 +290,13 @@ const style = computed(() => ({
   z-index: -1;
   border-radius: inherit;
   background:
-    linear-gradient(to top, rgb(13 11 18 / 0.94) 18%, rgb(13 11 18 / 0.6) 58%, rgb(13 11 18 / 0.15)),
-    linear-gradient(100deg, color-mix(in srgb, var(--c) 30%, transparent), transparent 65%);
+    linear-gradient(
+      to top,
+      color-mix(in srgb, var(--deep) 92%, transparent) 16%,
+      color-mix(in srgb, var(--deep) 62%, transparent) 55%,
+      color-mix(in srgb, var(--deep) 12%, transparent)
+    ),
+    linear-gradient(100deg, color-mix(in srgb, var(--c) 26%, transparent), transparent 65%);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 30%, transparent);
 }
 
@@ -332,6 +339,30 @@ const style = computed(() => ({
 
 .link-item.open .tip-art {
   scale: 1;
+}
+
+.tip.full {
+  justify-content: flex-start;
+  min-height: 0;
+}
+
+.tip.full .tip-art {
+  position: relative;
+  inset: auto;
+  z-index: 0;
+  width: calc(100% + 2rem);
+  max-width: none;
+  height: auto;
+  margin: -0.9rem -1rem 0.35rem;
+  object-fit: contain;
+  opacity: 1;
+  filter: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent);
+  mask-image: linear-gradient(to bottom, #000 78%, transparent);
+}
+
+.tip.full::after {
+  background: linear-gradient(100deg, color-mix(in srgb, var(--c) 20%, transparent), transparent 65%);
 }
 
 .tip-mark {

@@ -8,8 +8,8 @@ export const links = [
   { title: 'MyAnimeList', href: 'https://myanimelist.net/profile/Ricel123', color: '#4f86f7', icon: 'myanimelist', description: "Anime I've watched, and how I rated it." },
   { title: 'Jstris', href: 'https://jstris.jezevec10.com/u/RiceL123', color: '#ea6ef5', icon: 'jstris', description: 'My Jstris stats and personal bests.' },
   { title: 'Tetrio', href: 'https://ch.tetr.io/u/ricel123', color: '#8f9bff', icon: 'tetrio', description: 'My TETR.IO profile: ranked league and records.' },
-  { title: 'Riceltris', href: 'https://ricel123.github.io/riceltris', color: '#ff9a3c', icon: 'riceltris', description: 'My falling-block game for the browser: sprint, blitz, cheese, bots and LAN battles.' },
-  { title: 'Squaregg10', href: 'https://ricel123.github.io/squaregg10', color: '#ffe066', icon: 'squaregg10', description: 'My browser puzzle game: clear tiles in rectangles that add up to 10.' },
+  { title: 'Riceltris', href: 'https://ricel123.github.io/riceltris', color: '#ff9a3c', icon: 'riceltris', fullArt: true, description: 'My falling-block game for the browser: sprint, blitz, cheese, bots and LAN battles.' },
+  { title: 'Squaregg10', href: 'https://ricel123.github.io/squaregg10', color: '#ffe066', icon: 'squaregg10', fullArt: true, description: 'My browser puzzle game: clear tiles in rectangles that add up to 10.' },
   { title: 'osu', href: 'https://osu.ppy.sh/users/16549400', color: '#ffbafc', icon: 'osu', description: 'My osu! profile, ranks and top plays.' },
   { title: 'Spotify', href: 'https://open.spotify.com/user/75ugbigv9cpu446t1pctxw0rl?si=69cde5aae58142c5', color: '#43f071', icon: 'spotify', description: "My playlists and what I'm listening to." },
   {

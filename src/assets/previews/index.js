@@ -16,8 +16,8 @@ export default {
   "instagram": { src: p3, width: 480, height: 251 },
   "myanimelist": { src: p4, width: 480, height: 251 },
   "tetrio": { src: p5, width: 480, height: 251 },
-  "riceltris": { src: p6, width: 480, height: 251 },
-  "squaregg10": { src: p7, width: 480, height: 251 },
+  "riceltris": { src: p6, width: 480, height: 252 },
+  "squaregg10": { src: p7, width: 480, height: 252 },
   "spotify": { src: p8, width: 480, height: 251 },
   "sheet": { src: p9, width: 480, height: 251 },
 }

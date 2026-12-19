@@ -49,7 +49,9 @@ async function preview(link) {
   const source = sharp(buf, { animated: false, density: 300 })
   const { width, height } = await source.metadata()
   let pipeline
-  if (width / height < 1.4) {
+  if (link.fullArt) {
+    pipeline = source.resize({ width: WIDTH, height: WIDTH, fit: 'inside' })
+  } else if (width / height < 1.4) {
     const { dominant } = await sharp(buf).stats()
     const size = Math.round(HEIGHT * 0.8)
     const logo = await sharp(buf, { density: 300 }).resize({ width: size, height: size, fit: 'contain', background: { ...dominant, alpha: 0 } }).png().toBuffer()
@@ -72,10 +74,13 @@ await rm(outDir, { recursive: true, force: true })
 await mkdir(outDir, { recursive: true })
 const report = {}
 for (const link of links) {
-  try {
-    report[link.icon] = await preview(link)
-  } catch (e) {
-    report[link.icon] = { error: e.message }
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      report[link.icon] = await preview(link)
+      break
+    } catch (e) {
+      report[link.icon] = { error: e.message }
+    }
   }
   console.log(link.icon.padEnd(12), report[link.icon].image?.slice(0, 70) ?? '', report[link.icon].file ?? report[link.icon].error ?? (report[link.icon].skipped ? 'skipped' : 'no image'))
 }
