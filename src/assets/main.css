@@ -1,24 +1,38 @@
+:root {
+  color-scheme: dark;
+  --font-mono: 'Courier New', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* hand-drawn cursors (art by RiceL123) */
+  --cursor-default: url('./cursor_1.png') 12 0, auto;
+  --cursor-pointer: url('./cursor.png') 12 0, pointer;
+}
+
 html {
-  cursor: url(https://raw.githubusercontent.com/RiceL123/links/master/src/assets/cursor_1.png) 12 0, auto;
+  cursor: var(--cursor-default);
+  background: #0d0b12;
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar {
+  display: none;
+}
+
+a,
+button,
+[role='button'] {
+  cursor: var(--cursor-pointer);
 }
 
 body {
-  margin: 0px;
-  font-family: 'Courier New', 'monospace';
+  min-height: 100dvh;
+  font-family: var(--font-mono);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
 }
 
 #app {
-  padding: 0px;
-  height: 100vh;
-  width: 100vw;
+  position: relative;
+  min-height: 100dvh;
   display: grid;
-  place-items: center;
-  background-size: cover;
-  overflow-x: scroll;
-}
-
-::-webkit-scrollbar {
-  background: #00000000;
-  width: 0px;
-  height: 0px;
+  align-items: center;
+  isolation: isolate;
 }

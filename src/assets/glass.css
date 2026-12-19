@@ -1,0 +1,59 @@
+/*
+ * Liquid glass material.
+ *
+ * `.liquid-glass` works on its own everywhere: clear (barely blurred) glass
+ * that saturates what is behind it, with a specular rim catching light from the
+ * top-left. Elements that also call useLiquidGlass() get `--lg-filter` set to a
+ * per-element SVG filter; in Chromium that replaces the fallback and the
+ * backdrop genuinely refracts around the edges.
+ *
+ * Tunables: --lg-radius, --lg-tint (any colour), --lg-tint-strength.
+ */
+.liquid-glass {
+  --lg-radius: 16px;
+  --lg-tint: #ffffff;
+  --lg-tint-strength: 4%;
+
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--lg-radius);
+  background: color-mix(in srgb, var(--lg-tint) var(--lg-tint-strength), transparent);
+  -webkit-backdrop-filter: blur(6px) saturate(200%) brightness(1.05);
+  backdrop-filter: var(--lg-filter, blur(6px) saturate(200%) brightness(1.05));
+  box-shadow:
+    /* specular rim: bright top-left, softer bottom-right bounce */
+    inset 1.5px 1.5px 0 -0.5px rgb(255 255 255 / 0.55),
+    inset -1px -1px 0 -0.25px rgb(255 255 255 / 0.22),
+    /* light gathering in the thick part of the glass */
+    inset 0 0 14px rgb(255 255 255 / 0.1),
+    inset 0 -10px 18px -12px rgb(255 255 255 / 0.18),
+    /* contact + ambient shadow */
+    0 1px 2px rgb(0 0 0 / 0.18),
+    0 10px 30px -8px rgb(0 0 0 / 0.35);
+}
+
+/* gradient rim: a 1px ring that is brightest where light hits the bevel */
+.liquid-glass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    135deg,
+    rgb(255 255 255 / 0.75),
+    rgb(255 255 255 / 0.12) 28%,
+    rgb(255 255 255 / 0) 50%,
+    rgb(255 255 255 / 0.1) 72%,
+    rgb(255 255 255 / 0.45)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}

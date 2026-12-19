@@ -1,106 +1,220 @@
-<script setup>
-import { onMounted, ref } from 'vue'
+<script setup vapor>
+import { computed, shallowRef, useTemplateRef } from 'vue'
+import Icon from './Icon.vue'
+import { useLiquidGlass } from '@/composables/useLiquidGlass'
 
-defineProps({
-  title: String,
-  link: String,
-  svg_color: String,
+const props = defineProps({
+  title: { type: String, required: true },
+  href: { type: String, required: true },
+  color: { type: String, default: '#ffffff' },
+  icon: { type: String, required: true },
+  index: { type: Number, default: 0 },
 })
 
-let boundingReg = ref(null)
+const card = useTemplateRef('card')
+const { style: glassStyle, refracting } = useLiquidGlass(card, { bezel: 18, scale: 30 })
 
-const linkNode = ref()
-onMounted(() => {
-  linkNode.value.style.transform = 'translate(-2000px, -500px) scale(.5) rotate(-90deg)'
-  linkNode.value.style.opacity = 0;
-})
+// pointer position inside the card, 0..1 (null when not hovered by a mouse)
+const pointer = shallowRef(null)
+
+// children have pointer-events: none, so offsetX/Y are always card-local
+function onMove(e) {
+  if (e.pointerType !== 'mouse') return
+  const el = e.currentTarget
+  pointer.value = { x: e.offsetX / el.offsetWidth, y: e.offsetY / el.offsetHeight }
+}
+const onLeave = () => (pointer.value = null)
+
+const style = computed(() => ({
+  '--i': props.index,
+  '--c': props.color,
+  ...glassStyle.value,
+  ...(pointer.value && {
+    '--px': pointer.value.x.toFixed(3),
+    '--py': pointer.value.y.toFixed(3),
+  }),
+}))
 </script>
 
 <template>
-  <div ref='linkNode' class="link" @mouseenter="e => {
-    boundingReg = e.currentTarget.getBoundingClientRect();
-    const svgPaths = e.target.querySelectorAll('path, polygon, rect, line, polyline, circle');
-    svgPaths.forEach(path => {
-      const length = 200;
-      path.style.strokeDasharray = 50;
-      path.style.strokeDashoffset = length;
-      path.style.transition = 'stroke-dashoffset 2s ease-in-out, stroke 0.4s ease-in-out';
-      path.style.stroke = svg_color;
-    });
-
-  }" @mouseleave="e => {
-    boundingReg = null;
-    e.currentTarget.style.setProperty('transform', 'translate(0, 0) scale(1) rotate(0)');
-    const svgPaths = e.target.querySelectorAll('path, polygon, rect, line, polyline, circle');
-    svgPaths.forEach(path => {
-      path.style.transition = 'stroke-dashoffset 1.5s ease-in-out, stroke 2s ease-in';
-      path.style.strokeDashoffset = 0;
-      path.style.strokeDasharray = path.getTotalLength();
-      path.style.stroke = '#202020';
-    });
-  }" @mousemove="e => {
-    if (boundingReg) {
-      const x = e.clientX - boundingReg.left;
-      const y = e.clientY - boundingReg.top;
-      const xPercentage = x / boundingReg.width;
-      const yPercentage = y / boundingReg.height;
-      const xRotation = (xPercentage - 0.5) * 10;
-      const yRotation = (0.5 - yPercentage) * 10;
-      e.currentTarget.style.setProperty('transform', `perspective(100px) rotateY(${xRotation}deg) rotateX(${yRotation}deg`);
-
-      const linkText = e.currentTarget.lastChild.lastChild;
-      linkText.style.textShadow = `rgba(255, 0, 0, 0.4) ${xRotation}px ${-yRotation}px, rgba(0, 255, 255, 0.5) ${-xRotation}px ${yRotation}px, black 2px 2px`;
-    }
-  }">
-    <a :href="link"
-      style="cursor: inherit; display: flex; align-items: center; gap: 1rem; text-decoration: none; color: black; width: 100%">
-
-      <slot></slot> <!-- svg component here -->
-
-      <p class="link-text">{{ title }}</p>
-    </a>
-  </div>
+  <a
+    ref="card"
+    class="link liquid-glass"
+    :class="{ tracking: pointer, 'lg-refract': refracting }"
+    :href="href"
+    rel="me noopener"
+    :style="style"
+    @pointermove="onMove"
+    @pointerleave="onLeave"
+  >
+    <!-- two copies of the same symbol: a base that is always fully drawn, and
+         an "ink" layer in the card colour that draws over it on hover. -->
+    <span class="link-icon">
+      <Icon :name="icon" class="icon-base" />
+      <Icon :name="icon" class="icon-ink" />
+    </span>
+    <span class="link-text">{{ title }}</span>
+  </a>
 </template>
 
 <style scoped>
 .link {
-  max-width: 70vw;
+  /* gentle critically-ish damped spring (~4% overshoot) */
+  --spring: linear(0, 0.068, 0.22, 0.401, 0.576, 0.726, 0.843, 0.927, 0.983, 1.017, 1.033, 1.038, 1.036, 1.031,
+      1.024, 1.017, 1.011, 1.007, 1.003, 1.001, 0.999, 1);
+  --delay: calc(var(--intro-delay, 500ms) + var(--i, 0) * 55ms);
+  /* chromatic text-shadow offsets (px); follow the pointer while hovered */
+  --sx: 3;
+  --sy: -2;
+
   display: flex;
+  align-items: center;
+  gap: 1rem;
   height: 4.5em;
-  border-radius: 1em;
+  max-width: 70vw;
   padding: 1em;
-  background: rgba(155, 148, 153, 0.192);
-  border-radius: 16px;
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-  transition: all 0.2s;
-  cursor: url(https://raw.githubusercontent.com/RiceL123/links/master/src/assets/cursor.png) 12 0, auto;
+  color: azure;
+  text-decoration: none;
+  cursor: var(--cursor-pointer, pointer);
+  -webkit-tap-highlight-color: transparent;
 
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  transform: perspective(600px) rotateX(0deg) rotateY(0deg);
+  transition:
+    transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    scale 0.45s var(--spring),
+    box-shadow 0.3s ease;
 
-  stroke: #202020;
-  stroke-width: 1.5px;
+  animation:
+    link-fade 520ms cubic-bezier(0.2, 0.7, 0.3, 1) var(--delay) backwards,
+    link-rise 760ms var(--spring) var(--delay) backwards;
+}
 
-  transform: translate(-2000px, -500px) scale(.5) rotate(-90deg);
+/* colour tint + a soft specular spot that follows the pointer */
+.link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      circle at calc(var(--px, 0.3) * 100%) calc(var(--py, 0.2) * 100%),
+      rgb(255 255 255 / 0.2),
+      transparent 55%
+    ),
+    color-mix(in srgb, var(--c) 18%, transparent);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+.link > * {
+  pointer-events: none;
 }
 
 .link:hover,
-.link:focus {
-  opacity: 1 !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  background: rgba(167, 91, 146, 0.144);
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.37);
-  scale: 1.1;
+.link:focus-visible {
+  scale: 1.04;
+}
+
+.link:hover::after,
+.link:focus-visible::after {
+  opacity: 1;
+}
+
+.link.tracking {
+  transform: perspective(600px) rotateX(calc((0.5 - var(--py)) * 10deg)) rotateY(calc((var(--px) - 0.5) * 10deg));
+  transition:
+    transform 0.12s linear,
+    scale 0.45s var(--spring),
+    box-shadow 0.3s ease;
+  --sx: calc((var(--px) - 0.5) * 10);
+  --sy: calc((var(--py) - 0.5) * 10);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--c);
+  outline-offset: 3px;
+}
+
+.link-icon {
+  position: relative;
+  flex: none;
+  width: 3em;
+  height: 3em;
+}
+
+.link-icon > :deep(svg) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* always fully drawn in the rest colour; its one-off intro draw-in lives here
+   and nothing about hover ever touches this `animation` */
+.link-icon > .icon-base {
+  color: #202020;
+  animation: icon-draw 1100ms cubic-bezier(0.65, 0, 0.35, 1) calc(var(--delay) + 120ms) backwards;
+}
+
+/* colour layer: hidden at dashoffset 1, drawn at 0. A transition (not a
+   keyframe) so leaving mid-hover reverses smoothly from wherever it is. */
+.link-icon > .icon-ink {
+  color: var(--c);
+  stroke-dashoffset: 1.05;
+  transition: stroke-dashoffset 600ms cubic-bezier(0.4, 0, 0.6, 1);
+}
+
+.link:hover .icon-ink,
+.link:focus-visible .icon-ink {
+  stroke-dashoffset: 0;
+  transition-duration: 900ms;
+  transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 .link-text {
-  color: azure;
   font-size: larger;
   font-weight: bolder;
-  text-shadow: rgba(255, 0, 0, 0.4) 3px -2px, rgba(0, 255, 255, 0.5) -3px 3px, black 2px 2px;
+  text-shadow:
+    rgb(255 0 0 / 0.4) calc(var(--sx) * 1px) calc(var(--sy) * 1px),
+    rgb(0 255 255 / 0.5) calc(var(--sx) * -1px) calc(var(--sy) * -1px),
+    black 2px 2px;
+}
+
+@keyframes link-fade {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+  }
+}
+
+@keyframes link-rise {
+  from {
+    translate: 0 18px;
+    scale: 0.94;
+  }
+}
+
+/* pathLength="1" on every shape: offset 1 = undrawn, 0 = fully drawn */
+@keyframes icon-draw {
+  from {
+    stroke-dashoffset: 1.05;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link,
+  .link.tracking,
+  .link-icon > .icon-base,
+  .link-icon > .icon-ink {
+    animation: none;
+    transform: none;
+    transition: none;
+  }
+  .link:hover,
+  .link:focus-visible {
+    scale: none;
+  }
 }
 </style>
