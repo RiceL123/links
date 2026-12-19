@@ -85,7 +85,6 @@ const style = computed(() => ({
   align-items: center;
   gap: 1rem;
   height: 4.5em;
-  max-width: 70vw;
   padding: 1em;
   color: azure;
   text-decoration: none;
