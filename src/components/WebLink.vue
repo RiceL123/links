@@ -101,9 +101,7 @@ const style = computed(() => ({
     scale 0.45s var(--spring),
     box-shadow 0.3s ease;
 
-  animation:
-    link-fade 450ms ease-out var(--delay) backwards,
-    link-slide 950ms cubic-bezier(0.16, 0.84, 0.24, 1) var(--delay) backwards;
+  animation: link-slide 950ms cubic-bezier(0.16, 0.84, 0.24, 1) var(--delay) backwards;
 }
 
 /* colour tint + a soft specular spot that follows the pointer */
@@ -200,12 +198,6 @@ const style = computed(() => ({
     black 2px 2px;
 }
 
-@keyframes link-fade {
-  from {
-    opacity: 0;
-  }
-}
-
 /* the original's vibe: sweep in from just off the left edge (and a little
    above), tipped back, and swing level as it lands */
 @keyframes link-slide {
@@ -228,7 +220,6 @@ const style = computed(() => ({
     translate: var(--away-translate);
     rotate: var(--away-rotate);
     scale: var(--away-scale);
-    opacity: 0;
   }
 }
 
