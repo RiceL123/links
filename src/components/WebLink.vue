@@ -1,5 +1,5 @@
 <script setup vapor>
-import { computed, shallowRef, useTemplateRef } from 'vue'
+import { computed, onMounted, shallowRef, useTemplateRef } from 'vue'
 import Icon from './Icon.vue'
 import { useLiquidGlass } from '@/composables/useLiquidGlass'
 
@@ -25,9 +25,21 @@ function onMove(e) {
 }
 const onLeave = () => (pointer.value = null)
 
+// Entrance: each card starts just past the left edge of the viewport, wherever
+// it sits in the grid. offsetLeft ignores transforms, so this measures the
+// card's resting spot even while the (backwards-filled) entrance pose is applied.
+// Until this runs (before hydration), CSS falls back to -100vw.
+const fromX = shallowRef(null)
+onMounted(() => {
+  let left = 0
+  for (let el = card.value; el; el = el.offsetParent) left += el.offsetLeft
+  fromX.value = -(left + card.value.offsetWidth + 24)
+})
+
 const style = computed(() => ({
   '--i': props.index,
   '--c': props.color,
+  ...(fromX.value !== null && { '--from-x': `${fromX.value}px` }),
   ...(pointer.value && {
     '--px': pointer.value.x.toFixed(3),
     '--py': pointer.value.y.toFixed(3),
@@ -61,7 +73,7 @@ const style = computed(() => ({
   /* gentle critically-ish damped spring (~4% overshoot) */
   --spring: linear(0, 0.068, 0.22, 0.401, 0.576, 0.726, 0.843, 0.927, 0.983, 1.017, 1.033, 1.038, 1.036, 1.031,
       1.024, 1.017, 1.011, 1.007, 1.003, 1.001, 0.999, 1);
-  --delay: calc(var(--intro-delay, 500ms) + var(--i, 0) * 150ms); /* same 150ms stagger as the original */
+  --delay: calc(var(--intro-delay, 500ms) + var(--i, 0) * 110ms);
   /* chromatic text-shadow offsets (px); follow the pointer while hovered */
   --sx: 3;
   --sy: -2;
@@ -89,8 +101,8 @@ const style = computed(() => ({
     --lg-light-y 0.5s ease;
 
   animation:
-    link-fade 1000ms ease-out var(--delay) backwards,
-    link-slide 1000ms ease-out var(--delay) backwards;
+    link-fade 450ms ease-out var(--delay) backwards,
+    link-slide 950ms cubic-bezier(0.16, 0.84, 0.24, 1) var(--delay) backwards;
 }
 
 /* colour tint + a soft specular spot that follows the pointer */
@@ -198,12 +210,13 @@ const style = computed(() => ({
   }
 }
 
-/* the original entrance: fly in from off-screen top-left, spinning up from -90° */
+/* the original's vibe: sweep in from just off the left edge (and a little
+   above), tipped back, and swing level as it lands */
 @keyframes link-slide {
   from {
-    translate: -2000px -500px;
-    rotate: -90deg;
-    scale: 0.5;
+    translate: var(--from-x, -100vw) -10vh;
+    rotate: -24deg;
+    scale: 0.85;
   }
 }
 
