@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import { links } from './links.js'
 import WebLink from './components/WebLink.vue'
-import GlassFilters from './components/GlassFilters.vue'
 import CursorTrail from './components/CursorTrail.vue'
 import Backdrop from './components/Backdrop.vue'
 import { useTicker } from '@/composables/useTicker.js'
@@ -51,7 +50,6 @@ const introVars = {
 </script>
 
 <template>
-  <GlassFilters />
   <Backdrop />
   <CursorTrail />
 

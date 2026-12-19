@@ -1,33 +1,53 @@
 <script setup vapor>
-import { computed, onMounted, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { onMounted, onScopeDispose, ref, useTemplateRef, watch } from 'vue'
 import art from '@/assets/img/manifest.js'
 import { linksVisible, toggleLinks } from '@/composables/useLinksVisible.js'
 import { useMediaQuery } from '@/composables/useMediaQuery.js'
 import { useEventListener } from '@/composables/useEventListener.js'
+import {
+  attachGlassCanvas,
+  onGlassFrame,
+  requestGlassFrame,
+  setGlassLayers,
+  setGlassLayerSource,
+  useLiquidGlass,
+} from '@/composables/useLiquidGlass.js'
 
-/* ---------- network-aware source selection ---------- */
-const conn = typeof navigator !== 'undefined' ? navigator.connection : undefined
-const slowNet = !!conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType ?? ''))
-const midNet = !!conn && conn.effectiveType === '3g'
-// Cap the largest candidate the browser may pick; `sizes` stays honest, we just withhold the big files.
-const maxWidth = slowNet ? 1280 : midNet ? 1920 : Infinity
+/* ---------- liquid glass ---------- */
+// The canvas redraws the art refracted inside every glass element (the cards
+// and the credit pill); see useLiquidGlass.js.
+const glassCanvas = useTemplateRef('glassCanvas')
+const credit = useTemplateRef('credit')
+const { refracting: creditRefracting } = useLiquidGlass(credit)
 
-const toSrcset = (list) =>
+/* ---------- network-aware source selection (client only, picked on mount) ---------- */
+function pickMaxWidth() {
+  const conn = navigator.connection
+  const slowNet = !!conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType ?? ''))
+  const midNet = !!conn && conn.effectiveType === '3g'
+  // phones: ~2560 device px is already sharper than the screen
+  const phone = matchMedia('(pointer: coarse)').matches
+  // Cap the largest candidate the browser may pick; `sizes` stays honest, we just withhold the big files.
+  return { slowNet, maxWidth: slowNet ? 1280 : midNet ? 1920 : phone ? 2560 : Infinity }
+}
+
+const toSrcset = (list, maxWidth) =>
   list
     .filter(([w], i) => w <= maxWidth || i === 0)
     .map(([w, url]) => `${url} ${w}w`)
     .join(', ')
-const toFallback = (list) => list.filter(([w]) => w <= Math.min(maxWidth, 1920)).at(-1)[1]
-const toLayer = (img) => ({
-  avif: toSrcset(img.avif),
-  webp: toSrcset(img.webp),
-  src: toFallback(img.webp),
-  lqip: `url("${img.lqip}")`,
+const toFallback = (list, maxWidth) => list.filter(([w]) => w <= Math.min(maxWidth, 1920)).at(-1)[1]
+const toSources = (img, maxWidth) => ({
+  avif: toSrcset(img.avif, maxWidth),
+  webp: toSrcset(img.webp, maxWidth),
+  src: toFallback(img.webp, maxWidth),
 })
 
 // object-fit: cover on a 16:9 image renders at max(100vw, 16/9 × 100vh) wide
 const sizes = 'max(100vw, 178vh)'
-const layers = { background: toLayer(art.background), hero: toLayer(art.hero) }
+const lqip = { background: `url("${art.background.lqip}")`, hero: `url("${art.hero.lqip}")` }
+// filled on mount (the <picture>s only render client-side, after that)
+const layers = { background: null, hero: null }
 
 /* ---------- load signals ---------- */
 const bgLoaded = ref(false)
@@ -36,53 +56,115 @@ const heroRequested = ref(false) // hero is only requested once the background i
 const heroEntered = ref(false) // drives the glide-up
 
 // decode before revealing so the fade never janks on a huge image
-const whenDecoded = (e) => Promise.resolve(e.target.decode?.()).catch(() => {})
+const whenDecoded = (img) => Promise.resolve(img.decode?.()).catch(() => {})
 
 const timers = new Set()
 const later = (ms, fn) => timers.add(setTimeout(fn, ms))
 onScopeDispose(() => timers.forEach(clearTimeout))
 
-const mountedAt = performance.now()
+let mountedAt = 0
 const onBgLoad = async (e) => {
+  const img = e.target // grab it now: the event is done with after the await
   heroRequested.value = true
-  await whenDecoded(e)
+  await whenDecoded(img)
   bgLoaded.value = true
+  syncGlassLayers()
+  setGlassLayerSource(1, img)
 }
 const onHeroLoad = async (e) => {
-  await whenDecoded(e)
+  const img = e.target
+  await whenDecoded(img)
   heroLoaded.value = true
+  syncGlassLayers()
+  setGlassLayerSource(3, img)
   // keep the bg -> hero sequence readable even when both come from cache
   later(Math.max(0, 350 - (performance.now() - mountedAt)), () => (heroEntered.value = true))
 }
 
+// The art only starts downloading once the page has loaded and the browser is
+// idle: ~800 KB of images would otherwise compete with the page itself (and
+// its LCP) on slow links. The blurred LQIP is inline, so the backdrop is never
+// empty meanwhile.
+const bgRequested = ref(false)
+const requestArt = () => {
+  const idle = globalThis.requestIdleCallback
+  const go = () => (bgRequested.value = true)
+  idle ? idle(go, { timeout: 800 }) : later(50, go)
+}
+
+// Tell the glass which elements it reproduces: per layer, the transforms
+// that stack (tilt layer → intro → image) and the opacities that multiply.
+const backdrop = useTemplateRef('backdrop')
+function syncGlassLayers() {
+  const root = backdrop.value
+  if (!root) return
+  const aspect = art.background.width / art.background.height
+  const L = (layer, el) => {
+    const chain = [root.querySelector(`.layer--${layer}`), root.querySelector(`.intro--${layer}`), root.querySelector(`.layer--${layer} ${el}`)]
+    return { chain, fade: chain.slice(1), aspect }
+  }
+  setGlassLayers([L('bg', '.lqip'), L('bg', '.full'), L('hero', '.lqip'), L('hero', '.full')])
+}
+
+let detachGlass = null
 onMounted(() => {
+  mountedAt = performance.now()
+  const { slowNet, maxWidth } = pickMaxWidth()
+  layers.background = toSources(art.background, maxWidth)
+  layers.hero = toSources(art.hero, maxWidth)
+
+  if (document.readyState === 'complete') requestArt()
+  else addEventListener('load', requestArt, { once: true })
   // start the hero download even if the background is dragging on a slow link
-  later(slowNet ? 2500 : 900, () => (heroRequested.value = true))
+  later(slowNet ? 3500 : 1900, () => (heroRequested.value = true))
   // and glide it in with its blurred placeholder if it isn't sharp yet
   later(1800, () => (heroEntered.value = true))
-})
 
-/* ---------- pointer parallax: pointer signal -> lerped tilt -> CSS custom properties ---------- */
+  // glass: the placeholders are tiny inline images, decoded straight away
+  detachGlass = attachGlassCanvas(glassCanvas.value)
+  syncGlassLayers()
+  ;[art.background.lqip, art.hero.lqip].forEach((src, i) => {
+    const img = new Image()
+    img.onload = () => setGlassLayerSource(i * 2, img)
+    img.src = src
+  })
+})
+onScopeDispose(() => detachGlass?.())
+
+/* ---------- pointer parallax: pointer -> lerped tilt -> transforms on the two layers ---------- */
 const CLAMP = 3 // degrees
 const EASE = 0.08 // lerp factor per frame
 const parallax = useMediaQuery('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
 
-const target = { x: 0, y: 0 } // plain object: written at pointer rate, read in rAF only
-const tilt = shallowRef({ x: 0, y: 0 })
-let raf = 0
+// Written straight to the two layers' inline transform: no reactive state and
+// no inherited custom properties restyling the whole subtree; compositor-only.
+const bgLayer = useTemplateRef('bgLayer')
+const heroLayer = useTemplateRef('heroLayer')
+const tiltCss = (x, y) => `perspective(1000px) rotateX(${x.toFixed(3)}deg) rotateY(${y.toFixed(3)}deg) scale(1.1)`
+
+const target = { x: 0, y: 0 } // written at pointer rate, read per frame only
+const tilt = { x: 0, y: 0 }
+let moving = false
+// Runs inside the glass frame loop (one rAF for parallax + glass), before the
+// glass draws, so the refracted art never lags the tilt by a frame.
 const tick = () => {
-  const { x, y } = tilt.value
-  const nx = x + (target.x - x) * EASE
-  const ny = y + (target.y - y) * EASE
-  tilt.value = { x: nx, y: ny }
-  raf = Math.abs(target.x - nx) + Math.abs(target.y - ny) > 0.002 ? requestAnimationFrame(tick) : 0
+  if (!moving) return false
+  tilt.x += (target.x - tilt.x) * EASE
+  tilt.y += (target.y - tilt.y) * EASE
+  if (bgLayer.value) bgLayer.value.style.transform = tiltCss(tilt.x, tilt.y)
+  if (heroLayer.value) heroLayer.value.style.transform = tiltCss(tilt.x * -0.5, tilt.y * -0.5)
+  // settled → stop; the next pointer move restarts it
+  return (moving = Math.abs(target.x - tilt.x) + Math.abs(target.y - tilt.y) > 0.002)
 }
+let offTick = null
+onMounted(() => (offTick = onGlassFrame(tick)))
+onScopeDispose(() => offTick?.())
 const aimAt = (x, y) => {
   target.x = x
   target.y = y
-  raf ||= requestAnimationFrame(tick)
+  moving = true
+  requestGlassFrame()
 }
-onScopeDispose(() => cancelAnimationFrame(raf))
 
 const clamp = (v) => Math.max(-CLAMP, Math.min(v * CLAMP, CLAMP))
 useEventListener(
@@ -95,19 +177,14 @@ useEventListener(
   },
 )
 watch(parallax, (on) => on || aimAt(0, 0)) // ease back to rest when disabled
-
-const rootStyle = computed(() => ({
-  '--rx': `${tilt.value.x.toFixed(3)}deg`,
-  '--ry': `${tilt.value.y.toFixed(3)}deg`,
-}))
 </script>
 
 <template>
-  <div class="backdrop" :style="rootStyle" aria-hidden="true">
-    <div class="layer layer--bg">
+  <div ref="backdrop" class="backdrop" aria-hidden="true">
+    <div ref="bgLayer" class="layer layer--bg">
       <div class="intro intro--bg">
-        <div class="lqip" :style="{ backgroundImage: layers.background.lqip }" />
-        <picture>
+        <div class="lqip" :style="{ backgroundImage: lqip.background }" />
+        <picture v-if="bgRequested">
           <source type="image/avif" :srcset="layers.background.avif" :sizes="sizes" />
           <source type="image/webp" :srcset="layers.background.webp" :sizes="sizes" />
           <img class="full" :class="{ 'is-loaded': bgLoaded }" :src="layers.background.src" alt=""
@@ -117,10 +194,10 @@ const rootStyle = computed(() => ({
       </div>
     </div>
 
-    <div class="layer layer--hero">
+    <div ref="heroLayer" class="layer layer--hero">
       <div class="intro intro--hero" :class="{ 'is-entered': heroEntered }">
         <div class="lqip lqip--hero" :class="{ 'is-hidden': heroLoaded }"
-          :style="{ backgroundImage: layers.hero.lqip }" />
+          :style="{ backgroundImage: lqip.hero }" />
         <picture v-if="heroRequested">
           <source type="image/avif" :srcset="layers.hero.avif" :sizes="sizes" />
           <source type="image/webp" :srcset="layers.hero.webp" :sizes="sizes" />
@@ -131,7 +208,11 @@ const rootStyle = computed(() => ({
     </div>
   </div>
 
-  <button type="button" class="art-credit liquid-glass" :aria-pressed="!linksVisible"
+  <!-- liquid glass: the art, refracted, inside each glass element only -->
+  <canvas ref="glassCanvas" class="glass-canvas" aria-hidden="true" />
+
+  <button ref="credit" type="button" class="art-credit liquid-glass" :class="{ 'lg-refract': creditRefracting }"
+    :aria-pressed="!linksVisible"
     :title="linksVisible ? 'Hide links to see the art' : 'Show links'" @click="toggleLinks">
     background art by me 💀
     <span class="art-credit__tip" role="tooltip">cursor as well 😁</span>
@@ -151,6 +232,17 @@ const rootStyle = computed(() => ({
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* above the art, below the cursor trail (z 0) and the page (z 1) */
+.glass-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  z-index: -9;
+  pointer-events: none;
+}
+
 .layer,
 .intro,
 .lqip,
@@ -162,14 +254,10 @@ picture,
   height: 100%;
 }
 
-/* tilt layers — transform driven purely by the --rx/--ry custom properties */
+/* tilt layers — at rest here; the pointer parallax writes their inline transform */
 .layer {
   will-change: transform;
-  transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.1);
-}
-
-.layer--hero {
-  transform: perspective(1000px) rotateX(calc(var(--rx, 0deg) * -0.5)) rotateY(calc(var(--ry, 0deg) * -0.5)) scale(1.1);
+  transform: perspective(1000px) rotateX(0deg) rotateY(0deg) scale(1.1);
 }
 
 .lqip {
@@ -256,12 +344,10 @@ picture,
   font-size: 0.8rem;
   color: inherit;
   cursor: pointer;
-  border: 1px solid rgb(255 255 255 / 0.35);
-  border-radius: 999px;
-  /* fallback when the global .liquid-glass is absent */
-  background-color: rgb(255 255 255 / 0.25);
-  -webkit-backdrop-filter: blur(8px) saturate(1.6);
-  backdrop-filter: blur(8px) saturate(1.6);
+  border: 0;
+  /* material, rim and refraction come from .liquid-glass (assets/glass.css) */
+  --lg-radius: 999px;
+  --lg-tint-strength: 12%;
   animation: credit-in 0.8s var(--ease-out, ease-out) 1.2s both;
 }
 

@@ -12,7 +12,7 @@ const props = defineProps({
 })
 
 const card = useTemplateRef('card')
-const { style: glassStyle, refracting } = useLiquidGlass(card)
+const { refracting } = useLiquidGlass(card)
 
 // pointer position inside the card, 0..1 (null when not hovered by a mouse)
 const pointer = shallowRef(null)
@@ -28,7 +28,6 @@ const onLeave = () => (pointer.value = null)
 const style = computed(() => ({
   '--i': props.index,
   '--c': props.color,
-  ...glassStyle.value,
   ...(pointer.value && {
     '--px': pointer.value.x.toFixed(3),
     '--py': pointer.value.y.toFixed(3),
