@@ -51,6 +51,11 @@ const { value: goodDays, done: counted } = useCountUp(goodDayTarget, {
 })
 const goodDaysText = computed(() => fmt.format(goodDays.value))
 
+// the good days keep piling up, so the number keeps getting bigger:
+// +1px for every 500 days counted past the intro (≈ every 8s at 60/s)
+const GROW_EVERY = 500
+const countGrowth = computed(() => Math.floor(Math.max(0, goodDays.value - goodDayTarget) / GROW_EVERY))
+
 const introVars = {
   '--subline-start': `${SUBLINE_START}ms`,
   '--char-stagger': `${CHAR_STAGGER}ms`,
@@ -74,7 +79,7 @@ const introVars = {
             v-if="seg.kind === 'count'"
             class="count char"
             :class="{ settled: counted }"
-            :style="{ '--i': seg.i }"
+            :style="{ '--i': seg.i, fontSize: `calc(1em + ${countGrowth}px)` }"
             aria-hidden="true"
           >{{ goodDaysText }}</span>
           <template v-else>
