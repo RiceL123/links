@@ -6,6 +6,12 @@
   --cursor-pointer: url('./cursor.png') 12 0, pointer;
 }
 
+/* near the right edge: mirrored art, tip on the right (see useCursorFlip.js) */
+:root[data-cursor-flip] {
+  --cursor-default: url('./cursor_1-flip.png') 115 0, auto;
+  --cursor-pointer: url('./cursor-flip.png') 115 0, pointer;
+}
+
 html {
   cursor: var(--cursor-default);
   background: #0d0b12;
