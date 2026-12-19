@@ -12,7 +12,7 @@ const props = defineProps({
 })
 
 const card = useTemplateRef('card')
-const { style: glassStyle, refracting } = useLiquidGlass(card, { bezel: 18, scale: 30 })
+const { style: glassStyle, refracting } = useLiquidGlass(card)
 
 // pointer position inside the card, 0..1 (null when not hovered by a mouse)
 const pointer = shallowRef(null)
@@ -67,6 +67,9 @@ const style = computed(() => ({
   --sx: 3;
   --sy: -2;
 
+  /* liquid glass: rounder corners read as a thick moulded pane */
+  --lg-radius: 20px;
+
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -82,7 +85,9 @@ const style = computed(() => ({
   transition:
     transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
     scale 0.45s var(--spring),
-    box-shadow 0.3s ease;
+    box-shadow 0.3s ease,
+    --lg-light-x 0.5s ease,
+    --lg-light-y 0.5s ease;
 
   animation:
     link-fade 520ms cubic-bezier(0.2, 0.7, 0.3, 1) var(--delay) backwards,
@@ -127,7 +132,12 @@ const style = computed(() => ({
   transition:
     transform 0.12s linear,
     scale 0.45s var(--spring),
-    box-shadow 0.3s ease;
+    box-shadow 0.3s ease,
+    --lg-light-x 0.12s linear,
+    --lg-light-y 0.12s linear;
+  /* the rim catches the light where the pointer is */
+  --lg-light-x: calc(var(--px) * 100%);
+  --lg-light-y: calc(var(--py) * 100%);
   --sx: calc((var(--px) - 0.5) * 10);
   --sy: calc((var(--py) - 0.5) * 10);
 }
@@ -154,7 +164,8 @@ const style = computed(() => ({
 /* always fully drawn in the rest colour; its one-off intro draw-in lives here
    and nothing about hover ever touches this `animation` */
 .link-icon > .icon-base {
-  color: #202020;
+  /* light stroke on the icon's own dark halo: ~18:1, matches the titles */
+  color: azure;
   animation: icon-draw 1100ms cubic-bezier(0.65, 0, 0.35, 1) calc(var(--delay) + 120ms) backwards;
 }
 

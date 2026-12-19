@@ -1,54 +1,89 @@
 /*
  * Liquid glass material.
  *
- * `.liquid-glass` works on its own everywhere: clear (barely blurred) glass
- * that saturates what is behind it, with a specular rim catching light from the
- * top-left. Elements that also call useLiquidGlass() get `--lg-filter` set to a
- * per-element SVG filter; in Chromium that replaces the fallback and the
- * backdrop genuinely refracts around the edges.
+ * `.liquid-glass` works on its own everywhere: clear glass that saturates and
+ * lifts what is behind it, with a thick-looking bezel (layered inset light and
+ * shade) and a crisp specular rim lit from the top-left with a weaker bounce
+ * bottom-right.
  *
- * Tunables: --lg-radius, --lg-tint (any colour), --lg-tint-strength.
+ * Elements that also call useLiquidGlass() get `--lg-filter` set to an SVG
+ * filter sized to them; in Chromium that replaces the CSS backdrop and the
+ * background genuinely refracts: magnified under the flat top, stretched
+ * across the convex bezel, pinched at the rim. They also get `--lg-specular`
+ * (a pre-rendered bezel highlight with a faint rainbow fringe) and should bind
+ * the `lg-refract` class, which slims the CSS bevel down to match.
+ *
+ * Tunables: --lg-radius, --lg-tint (any colour), --lg-tint-strength,
+ * --lg-light-x / --lg-light-y (where the rim catches the most light; animate
+ * them to make the highlight follow a pointer).
  */
+@property --lg-light-x {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 12%;
+}
+
+@property --lg-light-y {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 0%;
+}
+
 .liquid-glass {
   --lg-radius: 16px;
   --lg-tint: #ffffff;
-  --lg-tint-strength: 4%;
+  --lg-tint-strength: 5%;
 
   position: relative;
   isolation: isolate;
   border-radius: var(--lg-radius);
-  background: color-mix(in srgb, var(--lg-tint) var(--lg-tint-strength), transparent);
-  -webkit-backdrop-filter: blur(6px) saturate(200%) brightness(1.05);
-  backdrop-filter: var(--lg-filter, blur(6px) saturate(200%) brightness(1.05));
+  background:
+    /* bezel highlights + rim fringe drawn by useLiquidGlass (Chromium) */
+    var(--lg-specular, none) 0 0 / 100% 100% no-repeat,
+    /* faint sheen across the top face */
+    linear-gradient(170deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0) 45%),
+    color-mix(in srgb, var(--lg-tint) var(--lg-tint-strength), transparent);
+  /* CSS-only glass (Safari, Firefox): no bend, but clear, saturated and lifted.
+     A little blur stands in for the missing refraction. */
+  -webkit-backdrop-filter: blur(3px) saturate(210%) brightness(1.08);
+  backdrop-filter: var(--lg-filter, blur(3px) saturate(210%) brightness(1.08));
   box-shadow:
-    /* specular rim: bright top-left, softer bottom-right bounce */
-    inset 1.5px 1.5px 0 -0.5px rgb(255 255 255 / 0.55),
-    inset -1px -1px 0 -0.25px rgb(255 255 255 / 0.22),
-    /* light gathering in the thick part of the glass */
-    inset 0 0 14px rgb(255 255 255 / 0.1),
-    inset 0 -10px 18px -12px rgb(255 255 255 / 0.18),
+    /* bevel: light rolling over the top-left of the bezel, a dimmer bounce
+       on the bottom-right */
+    inset 2px 2px 1px -1px rgb(255 255 255 / 0.55),
+    inset -2px -2px 1px -1px rgb(255 255 255 / 0.3),
+    inset 8px 10px 14px -12px rgb(255 255 255 / 0.45),
+    inset -8px -10px 14px -12px rgb(255 255 255 / 0.25),
+    /* the thick edge darkens slightly as it bends light away */
+    inset 0 0 10px -2px rgb(0 0 0 / 0.12),
     /* contact + ambient shadow */
-    0 1px 2px rgb(0 0 0 / 0.18),
-    0 10px 30px -8px rgb(0 0 0 / 0.35);
+    0 1px 2px rgb(0 0 0 / 0.16),
+    0 10px 28px -10px rgb(0 0 0 / 0.38);
 }
 
-/* gradient rim: a 1px ring that is brightest where light hits the bevel */
+/* specular rim: a 1.5px ring that is brightest where the light hits it */
 .liquid-glass::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
-  padding: 1px;
+  padding: 1.5px;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(
-    135deg,
-    rgb(255 255 255 / 0.75),
-    rgb(255 255 255 / 0.12) 28%,
-    rgb(255 255 255 / 0) 50%,
-    rgb(255 255 255 / 0.1) 72%,
-    rgb(255 255 255 / 0.45)
-  );
+  background:
+    radial-gradient(
+      circle at var(--lg-light-x) var(--lg-light-y),
+      rgb(255 255 255 / 0.95),
+      rgb(255 255 255 / 0) 9rem
+    ),
+    linear-gradient(
+      135deg,
+      rgb(255 255 255 / 0.7),
+      rgb(255 255 255 / 0.15) 25%,
+      rgb(255 255 255 / 0.04) 50%,
+      rgb(255 255 255 / 0.15) 75%,
+      rgb(255 255 255 / 0.55)
+    );
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
@@ -56,4 +91,14 @@
   mask:
     linear-gradient(#000 0 0) content-box exclude,
     linear-gradient(#000 0 0);
+}
+
+/* --lg-specular already paints the broad bezel sheen; keep the CSS bevel
+   lighter so the two don't stack into a milky edge */
+.liquid-glass.lg-refract {
+  box-shadow:
+    inset 1px 1px 0 0 rgb(255 255 255 / 0.25),
+    inset -1px -1px 0 0 rgb(255 255 255 / 0.12),
+    0 1px 2px rgb(0 0 0 / 0.16),
+    0 10px 28px -10px rgb(0 0 0 / 0.38);
 }
