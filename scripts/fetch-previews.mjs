@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto'
 import { mkdir, writeFile, rm } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { links } from '../src/links.js'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const root = path.resolve(import.meta.dirname, '..')
 const outDir = path.join(root, 'src/assets/previews')
 const WIDTH = 480
 const FROM_SITE = new Set(['youtube', 'github', 'twitch', 'instagram', 'twitter', 'myanimelist', 'jstris', 'tetrio', 'osu', 'spotify', 'reddit'])

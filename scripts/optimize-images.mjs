@@ -1,9 +1,8 @@
 import sharp from 'sharp'
 import { mkdir, writeFile, rm, readdir, rename } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const root = path.resolve(import.meta.dirname, '..')
 const finalDir = path.join(root, 'src/assets/img')
 const outDir = finalDir + '.tmp'
 const WIDTHS = [640, 1280, 1920, 2560, 3840]
