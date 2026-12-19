@@ -1,67 +1,30 @@
 import { onBeforeUnmount, onMounted, readonly, shallowRef, toValue } from 'vue'
 import { FRAME } from './liquidGlassFrame.js'
 
-/**
- * Liquid glass, drawn with WebGL2 so the refraction is the same in Chrome,
- * Firefox and Safari.
- *
- * The page backdrop stays plain DOM (two <picture>s over blurred placeholders,
- * an intro and a pointer-parallax tilt; see Backdrop.vue). One fixed canvas
- * sits just above it and, inside each glass element only, redraws that
- * backdrop from the same decoded images, refracted through a glass slab:
- *
- *   - every backdrop layer is sampled through the exact on-screen transform
- *     of its DOM element (computed transform chain → screen-to-texture
- *     homography), so the glass lines up with the art, tilt and intro included;
- *   - every glass element's own transform (hover tilt/scale, intro rise) is
- *     read the same way, so the slab follows the card in 3D.
- *
- * The shader (refraction after archisvaze/liquid-glass) is in
- * liquidGlassRenderer.js.
- *
- * Cost: frames are drawn on demand only — while the parallax moves, while a
- * CSS animation/transition runs, on scroll/resize/texture upload. Idle = no
- * frames, and nothing else on the page (counter, cursor trail) makes the
- * canvas redraw. Only the glass rects are shaded (one quad each), no maps or
- * per-size work at all. WebGL is set up after first paint, when the browser is
- * idle, in a worker on an OffscreenCanvas where possible (see below), so the
- * shading never holds up the page's own frames. Without WebGL2 (or after a context loss) `glassActive` is false and
- * `.liquid-glass` in assets/glass.css falls back to a CSS backdrop blur.
- */
 
-/* ------------------------------------------------------------------ frames */
 
 const hooks = new Set()
 let raf = 0
 
-/** run the frame hooks + redraw on the next animation frame */
 export function requestGlassFrame() {
   if (typeof requestAnimationFrame !== 'undefined') raf ||= requestAnimationFrame(frame)
 }
 
-/** fn(now) runs at the start of every glass frame; return true to want another */
 export function onGlassFrame(fn) {
   hooks.add(fn)
   return () => hooks.delete(fn)
 }
 
-let staleAll = true // re-measure every glass element on the next frame
+let staleAll = true
 
 function frame(now) {
   raf = 0
   let more = false
   for (const fn of hooks) more = fn(now) || more
-  // the elements the glass depends on that have a running CSS animation or
-  // transition (finished animations with a fill mode stay listed, hence the
-  // playState test): keep drawing while there are any, and only re-read the
-  // ones they move. Animations elsewhere on the page don't matter. One still
-  // waiting out its delay holds its pose: it is read once, and its
-  // animationstart restarts the loop when it does begin to move.
   const lastMoving = moving
   const lastHolding = holding
   moving = new Set()
   holding = new Set()
-  // (one document-wide query: per-element getAnimations() costs far more)
   const deps = watched()
   for (const a of document.getAnimations()) {
     const el = a.effect?.target
@@ -69,8 +32,6 @@ function frame(now) {
     if (a.currentTime < (a.effect.getTiming().delay || 0)) holding.add(el)
     else moving.add(el)
   }
-  // re-read an element when it moves, once more after it stops, when it
-  // starts holding a pose, and when something says it was moved
   dirty.clear()
   for (const el of moving) dirty.add(el)
   for (const el of lastMoving) dirty.add(el)
@@ -84,36 +45,27 @@ function frame(now) {
 
 let moving = new Set()
 let holding = new Set()
-const touched = new Set() // see glassElementsMoved
-const dirty = new Set() // this frame: elements to read again
-const read = new Set() // this frame: elements already read again
-const matrices = new WeakMap() // el -> own transform, as last read
-const opacities = new WeakMap() // el -> opacity, as last read
+const touched = new Set()
+const dirty = new Set()
+const read = new Set()
+const matrices = new WeakMap()
+const opacities = new WeakMap()
 const changed = (el) => staleAll || dirty.has(el)
 const isStale = (el) => changed(el) && !read.has(el)
 
-/**
- * Tell the glass these elements' transforms/opacity just changed without a
- * CSS animation or transition (e.g. a transform written from script each
- * frame, inside an onGlassFrame hook).
- */
 export function glassElementsMoved(...els) {
   for (const el of els) el && touched.add(el)
 }
 
-// every element whose transform or opacity the glass reproduces
 let watchedEls = null
 const watched = () =>
   (watchedEls ??= new Set([...[...glassEls.values()].flatMap((g) => g.fade), ...layers.flatMap((L) => [...L.chain, ...L.fade])].filter(Boolean)))
 
-/** something moved that no animation reports (scroll, resize, …) */
 function invalidate() {
   staleAll = true
   requestGlassFrame()
 }
 
-/* ---------------------------------------------------------------- matrices */
-// 3×3 row-major homographies: [x', y', w'] = M · [x, y, 1]
 
 const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1]
 const mul = (a, b) => [
@@ -135,10 +87,6 @@ const apply = (m, x, y) => {
   return [(m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w]
 }
 
-/**
- * An element's own transform (translate, rotate, scale, transform, about its
- * transform-origin) as a homography of its z = 0 plane, in element-local px.
- */
 function ownMatrix(cs) {
   const parts = []
   if (cs.translate && cs.translate !== 'none') {
@@ -157,30 +105,19 @@ function ownMatrix(cs) {
   return mul(move(ox, oy), mul([m.m11, m.m21, m.m41, m.m12, m.m22, m.m42, m.m14, m.m24, m.m44], move(-ox, -oy)))
 }
 
-/* ---------------------------------------------------------------- renderer */
-// The WebGL side lives in liquidGlassRenderer.js. Where the browser can, it
-// runs in a worker on the canvas transferred as an OffscreenCanvas: the page
-// then never waits on the GPU (a WebGL canvas on the main thread makes every
-// page frame wait at commit until the glass is shaded, which on a slow or
-// software GPU means hundreds of ms per frame). Otherwise it runs right here.
-// Either way this side measures the DOM and sends one Float32Array per frame.
 
-const glassEls = new Map() // el -> { opts, w, h, fade: [el, …ancestors] }
-let layers = [] // set by Backdrop.vue, see setGlassLayers
-const sources = [null, null, null, null] // decoded <img> per layer
+const glassEls = new Map()
+let layers = []
+const sources = [null, null, null, null]
 let canvas = null
-let renderer = null // main-thread renderer, or …
-let worker = null // … the worker that renders
+let renderer = null
+let worker = null
 let ready = false
-let viewport = [0, 0] // the canvas's css size
+let viewport = [0, 0]
 
 const active = shallowRef(false)
-/** true while the WebGL glass is live (otherwise the CSS fallback shows) */
 export const glassActive = readonly(active)
 
-// The renderer fetches the layer's image again (from the HTTP cache) and
-// decodes it itself, off the main thread: handing it the <img> would decode a
-// second copy synchronously, here.
 function upload(i) {
   const img = sources[i]
   if (!img) return
@@ -189,7 +126,6 @@ function upload(i) {
   else worker?.postMessage({ layer: i, src })
 }
 
-// the worker couldn't fetch/decode it: decode here instead, as a last resort
 function uploadFailed(i, src) {
   const img = sources[i]
   if (!img || !worker || src !== (img.currentSrc || img.src)) return
@@ -199,26 +135,18 @@ function uploadFailed(i, src) {
   )
 }
 
-/** hand layer i its decoded image (an <img>, or the placeholder) */
 export function setGlassLayerSource(i, img) {
   sources[i] = img
   upload(i)
   requestGlassFrame()
 }
 
-/**
- * The backdrop, bottom to top: background placeholder, background, hero
- * placeholder, hero. Each layer: { chain: the elements whose transforms stack
- * (outermost first; all share the backdrop's viewport-sized box at 0,0),
- * fade: the elements whose opacities multiply, aspect: image width / height }.
- */
 export function setGlassLayers(list) {
   layers = list
   watchedEls = null
   requestGlassFrame()
 }
 
-// an element's own transform and opacity, read again only when it may have changed
 function matrixOf(el, cs) {
   if (isStale(el) || !matrices.has(el)) {
     cs ??= getComputedStyle(el)
@@ -237,18 +165,12 @@ const opacityOf = (els) => {
   return o
 }
 
-/** where a glass element is on screen (local px -> screen css px) and how opaque */
 function measure(el, g) {
   const cs = getComputedStyle(el)
   const own = matrixOf(el, cs)
   const pts = [apply(own, 0, 0), apply(own, g.w, 0), apply(own, 0, g.h), apply(own, g.w, g.h)]
   const xs = pts.map((p) => p[0])
   const ys = pts.map((p) => p[1])
-  // Where the untransformed box sits on screen (ancestors' translation
-  // included) only changes with layout, scroll or an ancestor moving: then the
-  // bounding rect, the box round the transformed corners, pins it down. In
-  // between (the element's own animation) it is reused, so a frame needs no
-  // layout.
   if (staleAll || !g.origin || g.fade.slice(1).some(changed)) {
     const rect = el.getBoundingClientRect()
     g.origin = [rect.left - Math.min(...xs), rect.top - Math.min(...ys)]
@@ -260,7 +182,6 @@ function measure(el, g) {
   return { fwd, inv: inv(fwd), rect, radius, opacity: opacityOf(g.fade) }
 }
 
-/** measure what moved and send the frame; returns false when there is nothing to draw with */
 function draw() {
   if (!ready) return false
   const [vw, vh] = viewport
@@ -274,9 +195,8 @@ function draw() {
       f[FRAME.ALPHA + i] = o
       if (!o) return f.set(I3, FRAME.UV + i * 9)
       const box = L.chain.at(-1)
-      if (staleAll || !L.size) L.size = [box.offsetWidth, box.offsetHeight] // resizes come with staleAll
+      if (staleAll || !L.size) L.size = [box.offsetWidth, box.offsetHeight]
       const [w, h] = L.size
-      // object-fit / background-size: cover, centred
       const dh = Math.max(w / L.aspect, h)
       const dw = dh * L.aspect
       const cover = [1 / dw, 0, (dw - w) / 2 / dw, 0, 1 / dh, (dh - h) / 2 / dh, 0, 0, 1]
@@ -288,9 +208,6 @@ function draw() {
     let n = 0
     for (const [el, g] of glassEls) {
       if (!g.w || !g.h || !el.isConnected) continue
-      // re-measure only what may have moved: everything after a scroll/resize,
-      // else elements (or their ancestors) that are animating, plus one last
-      // time on the frame after their animation ends
       if (!g.m || g.fade.some(changed)) g.m = measure(el, g)
       const { fwd, rect, radius, opacity: op } = g.m
       if (op < 0.004) continue
@@ -301,7 +218,6 @@ function draw() {
       if (x1 <= x0 || y1 <= y0) continue
       const o = g.opts
       const bezel = Math.max(1, Math.min(o.bezel ?? radius - 1, radius - 1, Math.min(g.w, g.h) / 2 - 1))
-      // prettier-ignore
       f.set([
         x0, y0, x1 - x0, y1 - y0, ...fwd, ...g.m.inv, g.w, g.h,
         radius, bezel, (o.thickness ?? 2.6) * bezel, o.ior ?? 3, (o.maxDisplacement ?? 2.5) * bezel, o.dispersion ?? 0.08, op,
@@ -318,10 +234,6 @@ function draw() {
   return true
 }
 
-/**
- * Backdrop.vue hands over its canvas once mounted (client only). WebGL is set
- * up when the browser is next idle, after first paint. Returns a cleanup.
- */
 export function attachGlassCanvas(el) {
   canvas = el
   const kick = () => requestGlassFrame()
@@ -333,8 +245,6 @@ export function attachGlassCanvas(el) {
     ready = ok
     if (ok) invalidate()
   }
-  // the canvas's css size, kept here so a frame never has to ask for layout
-  // (read when a resize is reported, when layout is up to date anyway)
   const measureViewport = () => canvas && (viewport = [canvas.clientWidth, canvas.clientHeight])
   const ro = new ResizeObserver(() => {
     measureViewport()
@@ -343,16 +253,14 @@ export function attachGlassCanvas(el) {
   const live = () => {
     ready = true
     measureViewport()
-    // anything starting to animate (intro, hover tilt, links toggle) restarts the loop
     document.addEventListener('transitionrun', kick, true)
-    document.addEventListener('transitionstart', kick, true) // (one that waited out a delay)
+    document.addEventListener('transitionstart', kick, true)
     document.addEventListener('animationstart', kick, true)
     addEventListener('scroll', invalidate, { passive: true })
     ro.observe(canvas)
     sources.forEach((_, i) => upload(i))
     invalidate()
   }
-  // no worker WebGL2: render on the page's own canvas
   const onMainThread = async () => {
     worker?.terminate()
     worker = null
@@ -384,7 +292,6 @@ export function attachGlassCanvas(el) {
         const offscreen = canvas.transferControlToOffscreen()
         worker.postMessage({ canvas: offscreen }, [offscreen])
       } else if ('ready' in data) {
-        // the canvas is the worker's now: if its WebGL fails, the CSS glass stays
         if (data.ready) live()
       } else if ('layer' in data) {
         if (data.uploaded) requestGlassFrame()
@@ -415,19 +322,6 @@ export function attachGlassCanvas(el) {
   }
 }
 
-/**
- * Make an element liquid glass (give it the `.liquid-glass` class too).
- * @param target  template ref / getter of the element
- * @param opts    {
- *   bezel?            rim width, px (default: corner radius − 1, as the reference)
- *   thickness = 2.6   slab thickness, × bezel (the reference: 50 px on a 19 px bezel)
- *   ior = 3           refractive index (exaggerated so the bend reads at UI sizes)
- *   maxDisplacement = 2.5   clamp on the bend, × bezel
- *   dispersion = 0.08, saturation = 1.4, brightness = 1.06, specular = 0
- * }
- * @returns { refracting } true while the WebGL glass is live; bind it as the
- *          `lg-refract` class, which drops the CSS fallback
- */
 export function useLiquidGlass(target, opts = {}) {
   let el = null
   let ro = null
@@ -442,15 +336,12 @@ export function useLiquidGlass(target, opts = {}) {
     ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         if (entry.target !== el) continue
-        // border-box size ignores transforms: the shader works in the element's own space
         const box = entry.borderBoxSize?.[0]
         g.w = box ? box.inlineSize : el.offsetWidth
         g.h = box ? box.blockSize : el.offsetHeight
       }
       invalidate()
     })
-    // ancestors too: when one changes size (text above growing, say) the
-    // element may have moved without any animation or scroll to say so
     for (const e of fade) ro.observe(e)
   })
   onBeforeUnmount(() => {

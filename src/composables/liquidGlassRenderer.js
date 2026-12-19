@@ -1,30 +1,35 @@
-/**
- * The WebGL2 half of the liquid glass (see useLiquidGlass.js): shader, textures
- * and draw calls, and nothing that touches the DOM, so the same code runs
- * either in a worker on a transferred OffscreenCanvas (liquidGlass.worker.js)
- * or, where that isn't available, on the page's own canvas.
+/*
+ * Liquid glass refraction ported from archisvaze/liquid-glass (webgl.html)
+ * https://github.com/archisvaze/liquid-glass
  *
- * Each frame is one flat Float32Array built by useLiquidGlass.js (layout in
- * liquidGlassFrame.js):
- * the canvas size, every backdrop layer's screen-to-texture homography and
- * opacity, then one record per glass element.
+ * MIT License
  *
- * Refraction ported from archisvaze/liquid-glass, webgl.html (MIT, © 2026
- * Archis Vaze): rounded-rect SDF, convex squircle bezel
- *   h(t) = (1 - (1 - t)^4)^(1/4)       t: 0 at the rim … 1 where the top is flat
- * whose slope is the surface normal; a straight-down view ray is refracted by
- * Snell's law and travels sideways  D = h·thickness·(tan a − tan r)  before it
- * reaches the backdrop. D is large right at the rim and fades to 0 where the
- * top goes flat: the backdrop bends round the edge, the middle stays
- * undistorted. Added here: per-channel dispersion at the rim, the saturation /
- * brightness lift, and a rim specular.
+ * Copyright (c) 2026 Archis Vaze
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
  */
 
 import { FRAME } from './liquidGlassFrame.js'
 
 const VERT = `#version 300 es
-uniform vec4 uRect; // draw rect, css px (x, y, w, h)
-uniform vec2 uView; // viewport, css px
+uniform vec4 uRect;
+uniform vec2 uView;
 void main() {
   vec2 p = uRect.xy + vec2(gl_VertexID & 1, gl_VertexID >> 1) * uRect.zw;
   gl_Position = vec4(p.x / uView.x * 2.0 - 1.0, 1.0 - p.y / uView.y * 2.0, 0.0, 1.0);
@@ -33,13 +38,13 @@ void main() {
 const FRAG = `#version 300 es
 precision highp float;
 uniform vec2 uView;
-uniform float uPx;     // device px per css px
-uniform mat3 uInv;     // screen css px -> glass-local px
-uniform mat3 uFwd;     // glass-local px -> screen css px
+uniform float uPx;
+uniform mat3 uInv;
+uniform mat3 uFwd;
 uniform vec2 uSize;
 uniform float uRadius, uBezel, uThick, uIor, uMaxDisp, uDisp, uOpacity;
-uniform vec3 uLook;    // saturation, brightness, rim specular
-uniform mat3 uUv[4];   // screen css px -> layer uv
+uniform vec3 uLook;
+uniform mat3 uUv[4];
 uniform float uAlpha[4];
 uniform sampler2D uTex0, uTex1, uTex2, uTex3;
 out vec4 outColor;
@@ -52,10 +57,6 @@ float surfaceHeight(float t) { float s = 1.0 - t; return pow(1.0 - s * s * s * s
 
 vec2 project(mat3 m, vec2 s) { vec3 h = m * vec3(s, 1.0); return h.xy / h.z; }
 
-// the DOM backdrop at screen point s: base colour, background placeholder,
-// background, hero placeholder, hero (the hero textures are premultiplied).
-// A layer at alpha 0 is skipped; so is the placeholder under an opaque
-// background (the CPU zeroes its alpha), which it can't show through.
 vec3 backdrop(vec2 s) {
   vec3 c = vec3(0.102, 0.078, 0.125);
   if (uAlpha[0] > 0.0) c = mix(c, texture(uTex0, project(uUv[0], s)).rgb, uAlpha[0]);
@@ -77,13 +78,10 @@ void main() {
 
   vec3 col;
   if (dist >= uBezel) {
-    // the flat top: no bend (h = 1, slope 0), no rim light, no edge darkening —
-    // the same result as the full path below, without its cost
     col = backdrop(s);
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
     col = mix(vec3(luma), col, uLook.x) * uLook.y + 0.015;
   } else {
-    // refraction, after archisvaze/liquid-glass webgl.html
     float t = clamp(dist / uBezel, 0.0, 1.0);
     float h = surfaceHeight(t);
     float dh = (surfaceHeight(min(t + 0.001, 1.0)) - h) / 0.001;
@@ -94,11 +92,9 @@ void main() {
     vec2 n = normalize(vec2(
       sdRoundedRect(p + e.xy, hs, uRadius) - sdRoundedRect(p - e.xy, hs, uRadius),
       sdRoundedRect(p + e.yx, hs, uRadius) - sdRoundedRect(p - e.yx, hs, uRadius)) + 1e-6);
-    vec2 dir = -n * disp; // toward the inside: the rim shows what lies further in
+    vec2 dir = -n * disp;
 
     if (disp > 0.25) {
-      // dispersion: red bends a little less than blue (split capped at 1.5 px so
-      // the fringe stays a fringe where the bend is strongest)
       float k = min(uDisp, 1.5 / disp);
       col = vec3(backdrop(project(uFwd, local + dir * (1.0 - k))).r,
                  backdrop(project(uFwd, local + dir)).g,
@@ -107,15 +103,12 @@ void main() {
       col = backdrop(s);
     }
 
-    // saturation + brightness lift
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
     col = mix(vec3(luma), col, uLook.x) * uLook.y + 0.015;
 
-    // rim specular: key light from the top-left, weaker bounce bottom-right
     float facing = dot(n, vec2(-0.6, -0.8));
     float rim = 1.0 - smoothstep(0.0, uBezel * 0.45, dist);
     col += uLook.z * rim * rim * (0.2 + 0.8 * max(facing, 0.0) + 0.35 * max(-facing, 0.0));
-    // the steep edge darkens a little as it bends light away
     col *= 1.0 - 0.1 * (1.0 - smoothstep(0.0, uBezel * 0.7, dist));
   }
 
@@ -127,17 +120,12 @@ const UNIFORMS = ['uRect', 'uView', 'uPx', 'uInv', 'uFwd', 'uSize', 'uRadius', '
 
 export const CONTEXT_ATTRS = { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false }
 
-/**
- * @param canvas  an HTMLCanvasElement or OffscreenCanvas
- * @returns { init, upload, draw } — init() → false without WebGL2 or when the
- *          shader won't build; call it again after a context restore
- */
 export function createGlassRenderer(canvas) {
   let gl = null
   let loc = {}
   let textures = []
-  const sources = [null, null, null, null] // decoded image per layer
-  const pending = [0, 0, 0, 0] // latest upload per layer, so a slow decode can't overwrite a newer one
+  const sources = [null, null, null, null]
+  const pending = [0, 0, 0, 0]
   let uploaded = [false, false, false, false]
   const alpha = new Float32Array(4)
 
@@ -172,20 +160,12 @@ export function createGlassRenderer(canvas) {
       gl.uniform1i(gl.getUniformLocation(prog, `uTex${i}`), i)
       return t
     })
-    // for <img> sources; an ImageBitmap comes premultiplied already (and
-    // WebGL ignores this flag for it)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
     uploaded = [false, false, false, false]
     sources.forEach((s, i) => s && put(i))
     return true
   }
 
-  /**
-   * Hand layer i its image: a URL, fetched (from the HTTP cache: the page has
-   * loaded it already) and decoded off the main thread, or anything
-   * texImage2D takes. Resolves true once uploaded, false if this source failed
-   * or a newer one replaced it.
-   */
   async function upload(i, src) {
     const n = ++pending[i]
     let img = src
@@ -198,7 +178,7 @@ export function createGlassRenderer(canvas) {
       }
       if (n !== pending[i]) return img.close(), false
     }
-    if (sources[i] !== img) sources[i]?.close?.() // the ImageBitmap it replaces
+    if (sources[i] !== img) sources[i]?.close?.()
     sources[i] = img
     return put(i)
   }
@@ -216,7 +196,6 @@ export function createGlassRenderer(canvas) {
     return uploaded[i]
   }
 
-  /** draw one frame (see FRAME); false when there is nothing to draw with */
   function draw(f) {
     if (!gl || gl.isContextLost()) return false
     const [W, H, vw, vh, n] = f
@@ -230,7 +209,6 @@ export function createGlassRenderer(canvas) {
     if (!n || !vw || !vh) return true
 
     for (let i = 0; i < 4; i++) alpha[i] = uploaded[i] ? f[FRAME.ALPHA + i] : 0
-    // an opaque background hides its placeholder completely (mix(c, bg, 1) = bg)
     if (alpha[1] >= 1) alpha[0] = 0
     gl.uniformMatrix3fv(loc.uUv, true, f.subarray(FRAME.UV, FRAME.UV + 36))
     gl.uniform1fv(loc.uAlpha, alpha)

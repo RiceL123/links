@@ -91,7 +91,6 @@
     <line pathLength="1" x1="38.63" y1="32.47" x2="26.36" y2="32.47" />
   </symbol>
 
-  <!-- Riceltris: an L-tetromino mid-drop with a falling grain of rice -->
   <symbol id="riceltris" viewBox="0 0 48 48">
     <rect pathLength="1" x="13" y="9.5" width="11" height="11" rx="1" />
     <rect pathLength="1" x="13" y="20.5" width="11" height="11" rx="1" />
@@ -99,7 +98,6 @@
     <rect pathLength="1" x="24" y="31.5" width="11" height="11" rx="1" />
   </symbol>
 
-  <!-- Squaregg10: a soft square cradling a freshly cracked egg -->
   <symbol id="squaregg10" viewBox="0 0 48 48">
     <rect pathLength="1" x="5.5" y="5.5" width="37" height="37" rx="7" />
     <path pathLength="1" d="M24,10.5C30.4,10.5,35.5,21.2,35.5,28A11.5,11.5,0,0,1,12.5,28C12.5,21.2,17.6,10.5,24,10.5Z" />

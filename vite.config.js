@@ -4,10 +4,6 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { ssrDev } from './scripts/ssr-dev-plugin.mjs'
 
-/**
- * Inline the (single, ~3 KB gzipped) stylesheet into index.html so first paint
- * doesn't wait on a render-blocking CSS request.
- */
 function inlineCss() {
   return {
     name: 'inline-css',
@@ -28,7 +24,6 @@ function inlineCss() {
   }
 }
 
-// https://vite.dev/config/
 export default defineConfig({
   plugins: [vue(), inlineCss(), ssrDev()],
   resolve: {

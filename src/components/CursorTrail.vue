@@ -15,7 +15,6 @@ let ctx = null
 let frame = 0
 let last = 0
 
-// keep the backing store in sync with CSS size × devicePixelRatio
 watchEffect(() => {
   const el = canvas.value
   if (!el) {
@@ -32,19 +31,17 @@ watchEffect(() => {
 const rand = (min, max) => min + Math.random() * (max - min)
 
 const MAX_STARS = 1800
-const SPACING = 7 // px between bubbles along the path, so fast swipes still leave a continuous trail
+const SPACING = 7
 const TAU = Math.PI * 2
 
-// Struct-of-arrays particle pool: no per-particle objects, no per-frame
-// allocations. Live particles are always [0, count), oldest first.
 const X = new Float64Array(MAX_STARS)
 const Y = new Float64Array(MAX_STARS)
 const VX = new Float64Array(MAX_STARS)
 const VY = new Float64Array(MAX_STARS)
-const SIZE = new Float64Array(MAX_STARS) // final radius; drawn at 2× shrinking to 1× over 2.5s
+const SIZE = new Float64Array(MAX_STARS)
 const AGE = new Float64Array(MAX_STARS)
 const ALPHA = new Float64Array(MAX_STARS)
-const COLOR = new Array(MAX_STARS) // opaque 'rgb(r g b)'; opacity goes through globalAlpha
+const COLOR = new Array(MAX_STARS)
 let count = 0
 
 function spawnOne(x, y, dx, dy) {
@@ -52,7 +49,6 @@ function spawnOne(x, y, dx, dy) {
   const i = count++
   X[i] = x
   Y[i] = y
-  // inherit a little of the pointer's motion, then drift gently downward
   VX[i] = dx * 0.015 + rand(-0.35, 0.35)
   VY[i] = dy * 0.015 + rand(0.05, 0.45)
   SIZE[i] = rand(0.6, 2.2)
@@ -75,7 +71,6 @@ function spawn(x, y, dx, dy) {
   let fx = hasPrev ? prevX : x - dx
   let fy = hasPrev ? prevY : y - dy
   let dist = Math.hypot(x - fx, y - fy)
-  // pointer left the window and came back elsewhere: don't draw a line across the page
   if (dist > 300) {
     fx = x
     fy = y
@@ -92,7 +87,6 @@ function spawn(x, y, dx, dy) {
 }
 
 function tick(now) {
-  // normalise to a 60fps step so high-refresh displays don't speed things up
   const dt = Math.min(now - (last || now), 50)
   const k = dt / (1000 / 60)
   last = now
@@ -106,7 +100,7 @@ function tick(now) {
   for (let i = 0; i < count; i++) {
     const x = X[i] + (VX[i] + rand(-0.15, 0.15)) * k
     const y = Y[i] + VY[i] * k
-    const alpha = ALPHA[i] - 0.0022 * k // ~6–7s lifetime
+    const alpha = ALPHA[i] - 0.0022 * k
     const age = AGE[i] + dt
     if (alpha <= 0 || y > height || x < 0 || x > width) continue
 
@@ -117,11 +111,10 @@ function tick(now) {
     ctx.arc(x, y, size, 0, TAU)
     ctx.fill()
 
-    // compact survivors to the front, keeping spawn order
     X[live] = x
     Y[live] = y
     VX[live] = VX[i] * fx
-    VY[live] = VY[i] * fy + 0.006 * k // slow, floaty fall
+    VY[live] = VY[i] * fy + 0.006 * k
     SIZE[live] = SIZE[i]
     AGE[live] = age
     ALPHA[live] = alpha
@@ -131,7 +124,6 @@ function tick(now) {
   count = live
   ctx.globalAlpha = 1
 
-  // idle → stop the loop; the next pointer move restarts it
   frame = count ? requestAnimationFrame(tick) : 0
   if (!frame) last = 0
 }

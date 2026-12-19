@@ -8,20 +8,15 @@ import { useTicker } from '@/composables/useTicker.js'
 import { useLinksVisible } from '@/composables/useLinksVisible.js'
 import { useCursorDirection } from '@/composables/useCursorDirection.js'
 
-// ---- intro timeline (ms) --------------------------------------------------
-const SUBLINE_START = 350 // first subline letter
-const CHAR_STAGGER = 28 // per-letter stagger
-const CARDS_START = 600 // --intro-delay handed to WebLink
+const SUBLINE_START = 350
+const CHAR_STAGGER = 28
+const CARDS_START = 600
 
 const { linksVisible } = useLinksVisible()
-// once the cards have been sent away, bring them back without the page-load delay
 const toggledOnce = shallowRef(false)
 watch(linksVisible, () => (toggledOnce.value = true), { once: true })
 useCursorDirection()
 
-// The subline is static, so its per-letter spans are built once as an HTML
-// string (no reactive v-for over ~40 letters at mount). Each letter carries a
-// running index `--i` for the stagger; the counter sits at index `countIndex`.
 const esc = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 let charIndex = 0
 const lettersHtml = (text) =>
@@ -37,10 +32,6 @@ const sublineBefore = lettersHtml('hello. how are you? have a good x')
 const countIndex = charIndex++
 const sublineAfter = lettersHtml(' day')
 
-// ---- "have a good x N day" ------------------------------------------------
-// Counts up from 0 forever (60/s), and every 500 good days the number grows a pixel.
-// 1234567 -> "1,234,567", as Intl.NumberFormat('en') would print it, without
-// its ~20 ms of locale-data setup during hydration
 const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 const goodDays = useTicker(60)
 const goodDaysText = computed(() => fmt(goodDays.value))
@@ -95,7 +86,6 @@ const introVars = computed(() => ({
   text-align: center;
 }
 
-/* ---- title: rises in while the RGB split converges ---------------------- */
 .title {
   margin: 0;
   font-size: clamp(2.2rem, 7vw, 3.6rem);
@@ -132,7 +122,6 @@ const introVars = computed(() => ({
   }
 }
 
-/* ---- subline: letters fade/blur in once -------------------------------- */
 .subline {
   margin: 0.9rem 0 0;
   padding-inline: 1rem;
@@ -142,7 +131,6 @@ const introVars = computed(() => ({
   line-height: 1.6;
 }
 
-/* letters come from v-html, hence :deep() */
 .seg {
   display: contents;
 }
@@ -171,14 +159,11 @@ const introVars = computed(() => ({
   }
 }
 
-/* ---- the big number ----------------------------------------------------- */
 .count {
-  /* inherits the subline's white text + black shadow, like the original */
   margin-inline: 0.4ch 0.1ch;
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- link grid ------------------------------------------------------------ */
 .links {
   width: 100%;
   display: grid;

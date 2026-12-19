@@ -1,29 +1,15 @@
-// Dev-server counterpart of scripts/prerender.mjs: `vite` (dev) serves the
-// server-rendered page too, so the client always hydrates real markup and
-// mismatches show up while developing instead of only in production.
-// Same steps as the dev handler in https://vite.dev/guide/ssr.html#setting-up-the-dev-server
-// (ssrLoadModule the server entry, render, replace the placeholder), done in
-// transformIndexHtml so Vite keeps serving index.html itself (no express server).
-//
-// In dev, Vite loads CSS through JS modules, i.e. only after the page has
-// painted, so server-rendered markup would flash unstyled first. The production
-// build inlines the CSS into index.html; to match, this also inlines every
-// stylesheet the client entry imports (global CSS and each SFC's <style>) as
-// <style data-vite-dev-id> tags, which Vite's dev client adopts and keeps
-// hot-updating instead of adding duplicates.
 const outlet = '<!--app-html-->'
 const clientEntry = '/src/entry-client.js'
 
 const isCss = (url) => /\.css(?:$|\?)|[?&]type=style\b/.test(url)
 
-/** Walk the client module graph from the entry and return its CSS modules, in import order. */
 async function collectCss(env) {
   const seen = new Set()
   const css = []
   const visit = async (url) => {
     if (seen.has(url)) return
     seen.add(url)
-    await env.transformRequest(url) // makes sure the module's imports are in the graph
+    await env.transformRequest(url)
     const mod = await env.moduleGraph.getModuleByUrl(url)
     for (const dep of mod?.importedModules ?? []) {
       if (!dep.url || dep.url.includes('/node_modules/')) continue
@@ -37,14 +23,12 @@ async function collectCss(env) {
   return css
 }
 
-/** The raw CSS of a module (Vite serves CSS as text for `?direct` requests). */
 async function cssText(env, mod) {
   const direct = mod.url + (mod.url.includes('?') ? '&' : '?') + 'direct'
   const res = await env.transformRequest(direct)
   return res?.code ?? ''
 }
 
-/** @returns {import('vite').Plugin} */
 export function ssrDev() {
   return {
     name: 'ssr-dev',

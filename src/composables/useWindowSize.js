@@ -1,7 +1,6 @@
 import { onMounted, shallowRef } from 'vue'
 import { useEventListener } from './useEventListener.js'
 
-/** Viewport size + devicePixelRatio as signals (SSR-safe: zeros until mounted). */
 export function useWindowSize() {
   const read = () => ({
     width: window.innerWidth,

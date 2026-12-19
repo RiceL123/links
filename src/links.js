@@ -1,7 +1,3 @@
-/**
- * The link tree. `icon` is a <symbol id> in src/assets/icons.svg.
- * @type {{ title: string, href: string, color: string, icon: string }[]}
- */
 export const links = [
   { title: 'Websit', href: 'https://ricel123.netlify.app/', color: '#9cc2ff', icon: 'websit' },
   { title: 'Youtube', href: 'https://www.youtube.com/@RiceL123', color: '#ff6e6e', icon: 'youtube' },

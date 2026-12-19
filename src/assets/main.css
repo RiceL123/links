@@ -1,5 +1,3 @@
-/* hand-drawn cursors (art by RiceL123): --cursor-default / --cursor-pointer,
-   facing and leaning with the direction of travel (see useCursorDirection.js) */
 @import './cursors/cursors.css';
 
 :root {

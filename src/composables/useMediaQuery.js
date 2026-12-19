@@ -1,9 +1,5 @@
 import { onMounted, onScopeDispose, readonly, ref } from 'vue'
 
-/**
- * Reactive `matchMedia` signal. SSR-safe: starts `false` (so the first client
- * render matches the prerendered HTML) and reads the real value on mount.
- */
 export function useMediaQuery(query) {
   const matches = ref(false)
   let off = () => {}
