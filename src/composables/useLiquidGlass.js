@@ -50,6 +50,7 @@ const dirty = new Set()
 const read = new Set()
 const matrices = new WeakMap()
 const opacities = new WeakMap()
+const fixedEls = new WeakMap()
 const changed = (el) => staleAll || dirty.has(el)
 const isStale = (el) => changed(el) && !read.has(el)
 
@@ -152,6 +153,7 @@ function matrixOf(el, cs) {
     cs ??= getComputedStyle(el)
     matrices.set(el, ownMatrix(cs))
     opacities.set(el, +cs.opacity)
+    fixedEls.set(el, cs.position === 'fixed')
     read.add(el)
   }
   return matrices.get(el)
@@ -165,21 +167,41 @@ const opacityOf = (els) => {
   return o
 }
 
+// Positions are kept in page coordinates (viewport + scroll at measure time), so
+// scrolling only needs the current scroll offset subtracted, not a re-measure.
+// Elements inside a position: fixed ancestor don't move with scroll.
+const scrollPos = () => [globalThis.scrollX || 0, globalThis.scrollY || 0]
+
 function measure(el, g) {
   const cs = getComputedStyle(el)
   const own = matrixOf(el, cs)
   const pts = [apply(own, 0, 0), apply(own, g.w, 0), apply(own, 0, g.h), apply(own, g.w, g.h)]
   const xs = pts.map((p) => p[0])
   const ys = pts.map((p) => p[1])
+  const opacity = opacityOf(g.fade)
   if (staleAll || !g.origin || g.fade.slice(1).some(changed)) {
+    g.fixed = g.fade.some((e) => fixedEls.get(e))
+    const [sx, sy] = g.fixed ? [0, 0] : scrollPos()
     const rect = el.getBoundingClientRect()
-    g.origin = [rect.left - Math.min(...xs), rect.top - Math.min(...ys)]
+    g.origin = [rect.left + sx - Math.min(...xs), rect.top + sy - Math.min(...ys)]
   }
-  const [ox, oy] = g.origin
-  const rect = { left: ox + Math.min(...xs), top: oy + Math.min(...ys), right: ox + Math.max(...xs), bottom: oy + Math.max(...ys) }
-  const fwd = mul(move(ox, oy), own)
+  const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
   const radius = Math.min(parseFloat(cs.borderTopLeftRadius) || 0, g.w / 2, g.h / 2)
-  return { fwd, inv: inv(fwd), rect, radius, opacity: opacityOf(g.fade) }
+  return { own, box, radius, opacity }
+}
+
+function place(g, [sx, sy]) {
+  const [px, py] = g.origin
+  const ox = g.fixed ? px : px - sx
+  const oy = g.fixed ? py : py - sy
+  const m = g.m
+  if (m.at?.[0] !== ox || m.at[1] !== oy) {
+    m.at = [ox, oy]
+    m.fwd = mul(move(ox, oy), m.own)
+    m.inv = inv(m.fwd)
+    m.rect = { left: ox + m.box[0], top: oy + m.box[1], right: ox + m.box[2], bottom: oy + m.box[3] }
+  }
+  return m
 }
 
 function draw() {
@@ -206,10 +228,11 @@ function draw() {
     })
 
     let n = 0
+    const scroll = scrollPos()
     for (const [el, g] of glassEls) {
       if (!g.w || !g.h || !el.isConnected) continue
       if (!g.m || g.fade.some(changed)) g.m = measure(el, g)
-      const { fwd, rect, radius, opacity: op } = g.m
+      const { fwd, rect, radius, opacity: op } = place(g, scroll)
       if (op < 0.004) continue
       const x0 = Math.max(0, Math.floor(rect.left) - 1)
       const y0 = Math.max(0, Math.floor(rect.top) - 1)
@@ -256,7 +279,7 @@ export function attachGlassCanvas(el) {
     document.addEventListener('transitionrun', kick, true)
     document.addEventListener('transitionstart', kick, true)
     document.addEventListener('animationstart', kick, true)
-    addEventListener('scroll', invalidate, { passive: true })
+    addEventListener('scroll', kick, { passive: true })
     ro.observe(canvas)
     sources.forEach((_, i) => upload(i))
     invalidate()
@@ -312,7 +335,7 @@ export function attachGlassCanvas(el) {
     document.removeEventListener('transitionrun', kick, true)
     document.removeEventListener('transitionstart', kick, true)
     document.removeEventListener('animationstart', kick, true)
-    removeEventListener('scroll', invalidate)
+    removeEventListener('scroll', kick)
     worker?.terminate()
     worker = null
     renderer = null

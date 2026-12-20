@@ -75,11 +75,11 @@ const introVars = computed(() => ({
   z-index: 1;
   width: min(100% - 2rem, 70rem);
   margin-inline: auto;
-  padding-block: clamp(2rem, 8dvh, 5rem) 4.5rem;
+  padding-block: clamp(2rem, 8svh, 5rem) 4.5rem;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(1.5rem, 5dvh, 3rem);
+  gap: clamp(1.5rem, 5svh, 3rem);
 }
 
 .hero {

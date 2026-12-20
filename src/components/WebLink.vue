@@ -3,6 +3,7 @@ import { computed, onMounted, shallowRef, useTemplateRef } from 'vue'
 import Icon from './Icon.vue'
 import { useLiquidGlass } from '@/composables/useLiquidGlass'
 import { useTooltip } from '@/composables/useTooltip'
+import { useCardParallax } from '@/composables/useCardParallax.js'
 import previews from '@/assets/previews/index.js'
 
 const props = defineProps({
@@ -17,6 +18,7 @@ const props = defineProps({
 
 const card = useTemplateRef('card')
 const { refracting } = useLiquidGlass(card)
+useCardParallax(card)
 
 const tip = useTemplateRef('tip')
 const tooltip = useTooltip(card, tip)
@@ -176,7 +178,9 @@ const style = computed(() => ({
   opacity: 1;
 }
 
-.link.tracking {
+/* data-gyro: the same tilt, driven by the phone's gyro (see useCardParallax.js) */
+.link.tracking,
+.link[data-gyro] {
   transform: perspective(600px) rotateX(calc((0.5 - var(--py)) * 10deg)) rotateY(calc((var(--px) - 0.5) * 10deg));
   transition:
     transform 0.12s linear,
@@ -435,6 +439,7 @@ const style = computed(() => ({
 
   .link,
   .link.tracking,
+  .link[data-gyro],
   .link-icon > .icon-base,
   .link-icon > .icon-ink {
     animation: none;
